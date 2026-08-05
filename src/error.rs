@@ -8,6 +8,8 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("CSV export failed: {0}")]
     Csv(#[from] csv::Error),
+    #[error("PNG rendering failed: {0}")]
+    Plot(String),
     #[error("benchmark validation failed: {0}")]
     Validation(String),
     #[error("statistics require at least one finite, non-negative sample")]

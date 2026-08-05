@@ -15,6 +15,45 @@ pub enum Command {
     Info,
     /// Run a dense matrix multiplication benchmark.
     Gemm(GemmArgs),
+    /// Measure explicit streaming CPU memory traffic (not hardware-counter DRAM traffic).
+    Bandwidth(BandwidthArgs),
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct BandwidthArgs {
+    /// Streaming access pattern and the bytes counted for each iteration.
+    #[arg(long, value_enum, default_value_t = BandwidthOperation::Copy)]
+    pub operation: BandwidthOperation,
+    /// Requested working-set size in bytes (allocation is rounded to whole u64 elements).
+    #[arg(long, default_value_t = 268_435_456, value_parser = positive_usize)]
+    pub bytes: usize,
+    #[arg(long = "min-runs", alias = "runs", default_value_t = 20, value_parser = positive_usize)]
+    pub min_runs: usize,
+    #[arg(long, default_value_t = 1.0, value_parser = non_negative_f64)]
+    pub min_duration: f64,
+    #[arg(long, default_value_t = 1000, value_parser = positive_usize)]
+    pub max_runs: usize,
+    #[arg(long, default_value_t = 3)]
+    pub warmup: usize,
+    #[arg(long, default_value_t = 0x5eed_u64)]
+    pub seed: u64,
+    #[arg(long)]
+    pub export_json: Option<PathBuf>,
+    #[arg(long)]
+    pub export_csv: Option<PathBuf>,
+    #[arg(long)]
+    pub export_png: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BandwidthOperation {
+    /// Read every element and consume a checksum; counted traffic is one working set.
+    Read,
+    /// Write every element; counted traffic is one working set.
+    Write,
+    /// Copy source to destination; counted traffic is source read plus destination write.
+    Copy,
 }
 
 #[derive(Clone, Debug, Args)]

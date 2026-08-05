@@ -25,7 +25,7 @@ pub struct ReportMetadata {
 impl ReportMetadata {
     pub fn now() -> Self {
         Self {
-            schema_version: 2,
+            schema_version: 3,
             tool_version: env!("CARGO_PKG_VERSION"),
             unix_timestamp_seconds: SystemTime::now()
                 .duration_since(UNIX_EPOCH)

@@ -1,4 +1,5 @@
 mod backend;
+mod bandwidth;
 mod benchmark;
 mod cli;
 mod error;
@@ -30,5 +31,6 @@ fn run() -> Result<()> {
             Ok(())
         }
         Command::Gemm(args) => benchmark::run_gemm(args),
+        Command::Bandwidth(args) => bandwidth::run(args),
     }
 }

@@ -49,6 +49,8 @@ achieved throughput = operations / measured seconds
 
 GEMM 中矩阵会在 cache、threadgroup memory 和寄存器中复用。`(sizeof(A)+sizeof(B)+sizeof(C))/time` 只表示 logical/effective traffic。物理内存带宽由独立、工作集显著大于 cache 的 streaming workload 测量；若没有硬件 counter，不宣称获得了精确 DRAM 流量。
 
+CPU streaming reference 对每轮显式算法流量计数：read/write 为一个实际分配工作集，copy 为一次源读取加一次目标写入。报告同时记录请求和按元素取整后的分配字节。该值除以同步 wall time 得到 `counted GB/s`，用于可复现的软件路径比较；cache、write allocation、预取和其他系统流量不在算法计数中，因此不能解释为 memory-controller 观测到的精确 DRAM 字节。Metal streaming workload 接入后也必须保留同样的 traffic scope 字段。
+
 ## 4. 计时协议
 
 ### 4.1 准备阶段
@@ -130,5 +132,7 @@ MLX 等惰性或异步框架必须 materialize 输出并同步。只测 command 
 ## 11. 报告模式
 
 JSON schema 在发布后版本化，并始终包含原始样本。终端表格只提供摘要。CSV 每行代表一个正式样本，方便外部统计。PNG 是报告的派生视图，不是数据源。
+
+带宽 PNG 展示每个原始 latency 样本派生出的 counted GB/s 趋势，用于观察抖动和潜在热漂移；JSON 中的原始样本仍是权威数据。当前 PNG 为保证无字体的 headless 环境也能稳定生成，只绘制按运行顺序排列的趋势线；数值、单位和轴语义保存在同次导出的 JSON/CSV 中。
 
 任何排名必须只比较兼容的 workload、timing scope、backend 类别、compute/accumulator 类型与正确性状态。
