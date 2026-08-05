@@ -1,6 +1,17 @@
 # Roadmap
 
-## Phase 0 — 基准基础设施（当前）
+## 执行原则与依赖
+
+路线按“测量基础 → 标准精度基线 → 独立带宽 → 标准量化 → 特殊格式”推进。后续阶段可以设计并行，但只有依赖阶段的验收门通过后，结果才能进入默认排名。
+
+每个批次均需通过四个门：
+
+1. `semantic gate`：storage/compute/accumulator、执行模式和计时范围完整；
+2. `correctness gate`：reference、非对齐尺寸和格式边界测试通过；
+3. `measurement gate`：真实工作同步，原始样本和停止原因入报告；
+4. `platform gate`：Linux CI 构建，macOS 对应硬件实测。未经过 Mac 的实现只能标为 implemented/unverified。
+
+## Phase 0 — 基准基础设施（已完成）
 
 - CLI 与硬件摘要；
 - CPU reference FP32 GEMM；
@@ -10,19 +21,33 @@
 
 完成条件：release smoke test 可运行，统计有单元测试，报告明确标识 reference backend。
 
-## Phase 1 — Apple 标准精度
+## Phase 1A — Apple CPU 系统库（代码完成，待 Mac 验证）
 
-- Accelerate FP32 reference；
-- MPS/Metal FP32 和 FP16；
+- Accelerate CBLAS FP32 SGEMM；
+- `auto/reference/accelerate` 显式后端选择；
+- 非 macOS 返回结构化 unsupported，不静默冒充；
+- 通用矩阵数据与 FP64 抽样 reference 验证。
+
+完成条件：M1 及 M3/M4 至少各一台机器通过奇数维度正确性与 4096 方阵 smoke test，并记录 macOS 版本。不得将其直接命名为 AMX benchmark。
+
+## Phase 1B — Apple GPU 标准精度（下一批）
+
+- MPS FP32/FP16 library baseline；
+- Metal FP32/FP16 可审计 kernel；
 - GPU time 与 synchronized wall time；
 - capability probing 和非整 tile 尺寸验证。
 
 完成条件：对 CPU reference 通过误差测试；公开记录 SDK/API；不同计时范围不能混排。
 
-## Phase 2 — 带宽与实验控制
+## Phase 2A — 实验控制（已实现基础）
+
+- `min-runs + min-duration + max-runs` 双停止条件；
+- 报告实际样本时长与停止原因；
+- 后续补充 suite 轮转顺序和热漂移检测。
+
+## Phase 2B — 独立带宽与图表
 
 - 大工作集 Metal read/write/copy workload；
-- minimum duration 停止条件；
 - suite 轮转顺序和热漂移检测；
 - PNG 派生图表。
 
@@ -37,6 +62,8 @@
 
 完成条件：完整小矩阵和抽样大矩阵验证；融合与非融合时间边界清晰。
 
+依赖：Phase 1B 的 Metal pipeline、双计时和 validation harness，以及 Phase 2B 的独立 bandwidth 语义。
+
 ## Phase 4 — 标准化低比特格式
 
 - 选择并版本锁定具体 GGUF IQ2/IQ3 layouts；
@@ -46,3 +73,12 @@
 
 完成条件：不使用模糊格式名；软件执行路径不标为 native TOPS。
 
+依赖：Phase 3 的 pack/decode/fused kernel 测试框架。IQ 格式在选定并锁定规范版本前不进入代码。
+
+## 近期开发批次
+
+1. **Metal runtime 与 capability（探测已完成）**：设备、family、threadgroup/working-set limits 已进入报告；下一步是 shader 构建与 command buffer 双计时；
+2. **标准 GPU GEMM**：先 MPS FP32，再 FP16；自定义 kernel 只作为可审计研究基线；
+3. **bandwidth workload**：大工作集 copy/read/write，明确 measured 与 effective 指标；
+4. **suite/reporting**：多后端轮转、热漂移信号、PNG 派生图；
+5. **INT8/W4A16**：先格式 reference 与属性测试，再写 fused Metal kernel。

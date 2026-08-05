@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Debug, Parser)]
 #[command(name = "precision-bench", version, about)]
@@ -19,15 +19,24 @@ pub enum Command {
 
 #[derive(Clone, Debug, Args)]
 pub struct GemmArgs {
+    /// Execution implementation. Accelerate is available only on macOS.
+    #[arg(long, value_enum, default_value_t = BackendKind::Auto)]
+    pub backend: BackendKind,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
     pub m: usize,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
     pub n: usize,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
     pub k: usize,
-    /// Number of recorded samples. Percentiles are computed from all samples.
-    #[arg(long, default_value_t = 20, value_parser = positive_usize)]
-    pub runs: usize,
+    /// Minimum recorded samples. `--runs` is retained as an alias.
+    #[arg(long = "min-runs", alias = "runs", default_value_t = 20, value_parser = positive_usize)]
+    pub min_runs: usize,
+    /// Minimum accumulated measured time in seconds (0 disables this condition).
+    #[arg(long, default_value_t = 1.0, value_parser = non_negative_f64)]
+    pub min_duration: f64,
+    /// Safety cap even when the minimum duration has not been reached.
+    #[arg(long, default_value_t = 1000, value_parser = positive_usize)]
+    pub max_runs: usize,
     /// Unrecorded iterations used to initialize code and data paths.
     #[arg(long, default_value_t = 3)]
     pub warmup: usize,
@@ -40,6 +49,17 @@ pub struct GemmArgs {
     pub export_csv: Option<PathBuf>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackendKind {
+    /// Accelerate on macOS, otherwise the portable reference backend.
+    Auto,
+    /// Deliberately simple, portable correctness baseline.
+    CpuReference,
+    /// Apple's Accelerate framework using CBLAS SGEMM.
+    Accelerate,
+}
+
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {
     let parsed = value
         .parse::<usize>()
@@ -48,5 +68,16 @@ fn positive_usize(value: &str) -> std::result::Result<usize, String> {
         Err("value must be greater than zero".into())
     } else {
         Ok(parsed)
+    }
+}
+
+fn non_negative_f64(value: &str) -> std::result::Result<f64, String> {
+    let parsed = value
+        .parse::<f64>()
+        .map_err(|_| format!("{value:?} is not a non-negative finite number"))?;
+    if parsed.is_finite() && parsed >= 0.0 {
+        Ok(parsed)
+    } else {
+        Err("value must be finite and non-negative".into())
     }
 }

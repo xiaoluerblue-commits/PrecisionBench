@@ -3,7 +3,7 @@ pub(crate) mod statistics;
 use std::time::Instant;
 
 use crate::{
-    backend::{CpuReference, GemmBackend, GemmShape},
+    backend::{GemmShape, create_backend},
     cli::GemmArgs,
     error::{Error, Result},
     hardware::HardwareInfo,
@@ -18,18 +18,36 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
         k: args.k,
     };
     let operations = operation_count(shape)?;
-    let mut backend = CpuReference::new(shape, args.seed)?;
+    if args.max_runs < args.min_runs {
+        return Err(Error::InvalidConfiguration(format!(
+            "max-runs ({}) must be greater than or equal to min-runs ({})",
+            args.max_runs, args.min_runs
+        )));
+    }
+    let mut backend = create_backend(args.backend, shape, args.seed)?;
 
     for _ in 0..args.warmup {
         std::hint::black_box(backend.run());
     }
 
-    let mut samples_ms = Vec::with_capacity(args.runs);
-    for _ in 0..args.runs {
+    let mut samples_ms = Vec::with_capacity(args.min_runs.min(args.max_runs));
+    let mut accumulated_seconds = 0.0;
+    while samples_ms.len() < args.min_runs || accumulated_seconds < args.min_duration {
+        if samples_ms.len() == args.max_runs {
+            break;
+        }
         let started = Instant::now();
         std::hint::black_box(backend.run());
-        samples_ms.push(started.elapsed().as_secs_f64() * 1_000.0);
+        let elapsed = started.elapsed().as_secs_f64();
+        accumulated_seconds += elapsed;
+        samples_ms.push(elapsed * 1_000.0);
     }
+
+    let stop_reason = if accumulated_seconds >= args.min_duration {
+        "minimum-runs-and-duration-satisfied"
+    } else {
+        "maximum-runs-reached-before-duration"
+    };
 
     let validation = backend.validate()?;
     let statistics = Statistics::from_milliseconds(&samples_ms)?;
@@ -39,7 +57,12 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
         HardwareInfo::detect(),
         shape,
         args.warmup,
+        args.min_runs,
+        args.min_duration,
+        args.max_runs,
+        stop_reason,
         args.seed,
+        args.backend,
         backend.descriptor(),
         operations,
         throughput_gflops,

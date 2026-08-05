@@ -11,7 +11,8 @@ PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基�
 ```bash
 cargo build --release
 cargo run --release -- info
-cargo run --release -- gemm --m 256 --n 256 --k 256 --runs 20 --warmup 3
+cargo run --release -- gemm --backend auto --m 256 --n 256 --k 256 \
+  --min-runs 20 --min-duration 1 --max-runs 1000 --warmup 3
 ```
 
 导出机器可读报告：
@@ -19,12 +20,12 @@ cargo run --release -- gemm --m 256 --n 256 --k 256 --runs 20 --warmup 3
 ```bash
 cargo run --release -- gemm \
   --m 512 --n 512 --k 512 \
-  --runs 30 --warmup 5 \
+  --min-runs 30 --min-duration 2 --max-runs 1000 --warmup 5 \
   --export-json report.json \
   --export-csv samples.csv
 ```
 
-`cpu-reference` 是用于校验基准框架的朴素 FP32 实现，不代表优化 CPU 性能。请使用 release 构建；debug 构建的数字没有比较价值。
+macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-reference`。也可以用 `--backend accelerate` 或 `--backend cpu-reference` 显式指定。Accelerate 是 Apple 系统优化库路径，但结果不会被描述成直接 AMX 测量。请使用 release 构建；debug 构建的数字没有比较价值。
 
 ## 输出语义
 
@@ -40,12 +41,13 @@ cargo run --release -- gemm \
 
 | 能力 | 状态 |
 |---|---|
-| CLI、硬件摘要 | 已实现 |
+| CLI、硬件摘要、Metal device/family limits | 已实现 |
 | FP32 CPU reference GEMM | 已实现 |
 | 预热、原始样本、稳健统计 | 已实现 |
 | 抽样结果正确性校验 | 已实现 |
 | JSON/CSV 导出 | 已实现 |
-| Accelerate/MPS/Metal | 规划中 |
+| Accelerate FP32 SGEMM | 已实现（需在 macOS 验证） |
+| MPS/Metal | 规划中 |
 | FP16/BF16/INT8 | 规划中 |
 | W4A16、GGUF IQ、MXFP4-like | 研究阶段 |
 | 独立统一内存带宽测试 | 规划中 |
@@ -57,4 +59,3 @@ cargo run --release -- gemm \
 ## License
 
 Apache License 2.0。详见 [LICENSE](LICENSE)。
-

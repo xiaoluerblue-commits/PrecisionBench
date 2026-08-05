@@ -12,6 +12,14 @@ pub enum Error {
     Validation(String),
     #[error("statistics require at least one finite, non-negative sample")]
     EmptySamples,
+    #[error("invalid benchmark configuration: {0}")]
+    InvalidConfiguration(String),
+    #[cfg(not(target_os = "macos"))]
+    #[error("backend {backend:?} is unsupported: {reason}")]
+    UnsupportedBackend {
+        backend: crate::cli::BackendKind,
+        reason: &'static str,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

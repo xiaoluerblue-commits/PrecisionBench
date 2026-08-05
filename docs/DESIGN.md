@@ -73,7 +73,7 @@ MLX 等惰性或异步框架必须 materialize 输出并同步。只测 command 
 
 ### 4.4 运行数量
 
-稳定版本采用双重停止条件：至少 `min_runs` 次且至少持续 `min_duration`，并设置最大次数。当前基础版使用固定 `runs`，报告会明确记录。不同格式/后端应轮转或随机顺序，避免固定顺序与温升耦合。
+采用双重停止条件：至少 `min_runs` 次且至少累计测量 `min_duration`，并设置 `max_runs` 安全上限。若先触及上限，报告明确标记 duration 未满足。不同格式/后端应轮转或随机顺序，避免固定顺序与温升耦合。
 
 ## 5. 统计约定
 
@@ -132,4 +132,3 @@ MLX 等惰性或异步框架必须 materialize 输出并同步。只测 command 
 JSON schema 在发布后版本化，并始终包含原始样本。终端表格只提供摘要。CSV 每行代表一个正式样本，方便外部统计。PNG 是报告的派生视图，不是数据源。
 
 任何排名必须只比较兼容的 workload、timing scope、backend 类别、compute/accumulator 类型与正确性状态。
-

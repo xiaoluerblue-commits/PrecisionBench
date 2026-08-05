@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::{
     backend::{BackendDescriptor, GemmShape, Validation},
     benchmark::statistics::Statistics,
+    cli::BackendKind,
     error::Result,
     hardware::HardwareInfo,
 };
@@ -24,7 +25,7 @@ pub struct ReportMetadata {
 impl ReportMetadata {
     pub fn now() -> Self {
         Self {
-            schema_version: 1,
+            schema_version: 2,
             tool_version: env!("CARGO_PKG_VERSION"),
             unix_timestamp_seconds: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -52,7 +53,12 @@ pub struct WorkloadReport {
     pub n: usize,
     pub k: usize,
     pub warmup_runs: usize,
+    pub requested_min_runs: usize,
+    pub requested_min_duration_seconds: f64,
+    pub requested_max_runs: usize,
     pub measured_runs: usize,
+    pub measured_duration_seconds: f64,
+    pub stop_reason: &'static str,
     pub seed: u64,
     pub algorithmic_operations: u128,
     pub median_gflops: f64,
@@ -60,6 +66,7 @@ pub struct WorkloadReport {
 
 #[derive(Debug, Serialize)]
 pub struct BackendReport {
+    pub requested: BackendKind,
     pub name: &'static str,
     pub device: &'static str,
     pub storage_datatype: &'static str,
@@ -76,7 +83,12 @@ impl BenchmarkReport {
         hardware: HardwareInfo,
         shape: GemmShape,
         warmup_runs: usize,
+        requested_min_runs: usize,
+        requested_min_duration_seconds: f64,
+        requested_max_runs: usize,
+        stop_reason: &'static str,
         seed: u64,
+        requested_backend: BackendKind,
         backend: BackendDescriptor,
         operations: u128,
         median_gflops: f64,
@@ -84,6 +96,7 @@ impl BenchmarkReport {
         statistics: Statistics,
         validation: Validation,
     ) -> Self {
+        let measured_duration_seconds = samples_ms.iter().sum::<f64>() / 1_000.0;
         Self {
             metadata,
             hardware,
@@ -93,12 +106,18 @@ impl BenchmarkReport {
                 n: shape.n,
                 k: shape.k,
                 warmup_runs,
+                requested_min_runs,
+                requested_min_duration_seconds,
+                requested_max_runs,
                 measured_runs: samples_ms.len(),
+                measured_duration_seconds,
+                stop_reason,
                 seed,
                 algorithmic_operations: operations,
                 median_gflops,
             },
             backend: BackendReport {
+                requested: requested_backend,
                 name: backend.name,
                 device: backend.device,
                 storage_datatype: backend.storage_datatype,
@@ -130,6 +149,12 @@ impl BenchmarkReport {
             self.backend.compute_datatype,
             self.backend.accumulator_datatype,
             self.backend.execution_mode
+        );
+        println!(
+            "Samples: {} in {:.3} s | stop={}",
+            self.workload.measured_runs,
+            self.workload.measured_duration_seconds,
+            self.workload.stop_reason
         );
         println!(
             "Median: {:.3} ms | P95: {:.3} ms | mean: {:.3} ms | stddev: {:.3} ms",
@@ -189,7 +214,12 @@ mod tests {
             HardwareInfo::detect(),
             GemmShape { m: 1, n: 1, k: 1 },
             1,
+            2,
+            0.0,
+            10,
+            "minimum-runs-and-duration-satisfied",
             42,
+            BackendKind::CpuReference,
             BackendDescriptor {
                 name: "test",
                 device: "CPU",

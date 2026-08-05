@@ -30,5 +30,4 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 
 ## Current scope
 
-The only performance backend is `cpu-reference`, a deliberately simple FP32 correctness baseline. Do not market its result as optimized CPU, Accelerate, AMX, Metal, or Apple GPU performance.
-
+`cpu-reference` is a deliberately simple FP32 correctness baseline. macOS also has an Accelerate CBLAS SGEMM backend; call it a system-library CPU path, never a direct AMX measurement. Metal/MPS and quantized kernels are not implemented yet.

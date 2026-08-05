@@ -8,8 +8,8 @@
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo run --release -- gemm --m 64 --n 64 --k 64 --runs 5 --warmup 1
+cargo run --release -- gemm --backend cpu-reference --m 64 --n 65 --k 63 \
+  --min-runs 5 --min-duration 0 --max-runs 5 --warmup 1
 ```
 
 性能变更需附原始 JSON，并说明硬件 SKU、macOS/SDK、供电状态和测试前后的运行趋势。不要只提交终端截图。
-
