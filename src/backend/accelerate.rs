@@ -60,7 +60,7 @@ impl GemmBackend for AccelerateSgemm {
         }
     }
 
-    fn run(&mut self) -> &[f32] {
+    fn run(&mut self) {
         let (a, b, c) = self.data.parts_mut();
         // SAFETY: buffers are contiguous row-major allocations sized from m/n/k. Leading
         // dimensions match the row-major CBLAS contract, and the call is synchronous.
@@ -82,7 +82,7 @@ impl GemmBackend for AccelerateSgemm {
                 self.n,
             );
         }
-        std::hint::black_box(self.data.output())
+        std::hint::black_box(self.data.output());
     }
 
     fn validate(&self) -> Result<Validation> {

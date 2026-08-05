@@ -317,6 +317,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "csv",
+ "foreign-types",
  "metal",
  "serde",
  "serde_json",

@@ -30,11 +30,11 @@
 
 完成条件：M1 及 M3/M4 至少各一台机器通过奇数维度正确性与 4096 方阵 smoke test，并记录 macOS 版本。不得将其直接命名为 AMX benchmark。
 
-## Phase 1B — Apple GPU 标准精度（下一批）
+## Phase 1B — Apple GPU 标准精度（部分代码完成，待 Mac 验证）
 
 - MPS FP32/FP16 library baseline；
-- Metal FP32/FP16 可审计 kernel；
-- GPU time 与 synchronized wall time；
+- Metal FP32 可审计 kernel（已实现，运行时编译）；FP16 待实现；
+- synchronized wall time 与 command-buffer device time（已实现，待实机确认时间戳能力）；
 - capability probing 和非整 tile 尺寸验证。
 
 完成条件：对 CPU reference 通过误差测试；公开记录 SDK/API；不同计时范围不能混排。

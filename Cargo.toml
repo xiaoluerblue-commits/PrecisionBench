@@ -14,6 +14,7 @@ thiserror = "2.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 metal = "0.33"
+foreign-types = "0.5"
 
 [dev-dependencies]
 tempfile = "3.20"

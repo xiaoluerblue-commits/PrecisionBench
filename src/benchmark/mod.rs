@@ -27,20 +27,30 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
     let mut backend = create_backend(args.backend, shape, args.seed)?;
 
     for _ in 0..args.warmup {
-        std::hint::black_box(backend.run());
+        backend.run();
     }
 
     let mut samples_ms = Vec::with_capacity(args.min_runs.min(args.max_runs));
     let mut accumulated_seconds = 0.0;
+    let mut device_samples_ms = Vec::new();
+    let mut device_timing_complete = true;
     while samples_ms.len() < args.min_runs || accumulated_seconds < args.min_duration {
         if samples_ms.len() == args.max_runs {
             break;
         }
         let started = Instant::now();
-        std::hint::black_box(backend.run());
+        backend.run();
         let elapsed = started.elapsed().as_secs_f64();
         accumulated_seconds += elapsed;
         samples_ms.push(elapsed * 1_000.0);
+        match backend.device_time_ms() {
+            Some(device_ms) if device_timing_complete => device_samples_ms.push(device_ms),
+            None => {
+                device_timing_complete = false;
+                device_samples_ms.clear();
+            }
+            Some(_) => {}
+        }
     }
 
     let stop_reason = if accumulated_seconds >= args.min_duration {
@@ -67,6 +77,7 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
         operations,
         throughput_gflops,
         samples_ms,
+        device_samples_ms,
         statistics,
         validation,
     );

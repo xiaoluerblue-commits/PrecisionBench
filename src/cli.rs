@@ -58,6 +58,8 @@ pub enum BackendKind {
     CpuReference,
     /// Apple's Accelerate framework using CBLAS SGEMM.
     Accelerate,
+    /// Auditable custom Metal FP32 compute kernel (macOS only).
+    Metal,
 }
 
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {
