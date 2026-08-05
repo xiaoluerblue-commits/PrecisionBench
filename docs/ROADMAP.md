@@ -48,8 +48,9 @@
 ## Phase 2B — 独立带宽与图表
 
 - 大工作集 Metal read/write/copy workload；
+- CPU streaming read/write/copy reference（已实现，算法字节语义）；
 - suite 轮转顺序和热漂移检测；
-- PNG 派生图表。
+- bandwidth 逐样本 PNG 派生图表（已实现）。
 
 完成条件：带宽指标与 GEMM effective traffic 在 schema 和 UI 中完全分离。
 

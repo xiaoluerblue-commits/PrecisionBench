@@ -5,7 +5,7 @@ fn binary() -> Command {
 }
 
 #[test]
-fn fixed_sample_plan_exports_schema_v2_report() {
+fn fixed_sample_plan_exports_schema_v3_report() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("report.json");
     let output = binary()
@@ -36,13 +36,63 @@ fn fixed_sample_plan_exports_schema_v2_report() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 2);
+    assert_eq!(report["metadata"]["schema_version"], 3);
     assert_eq!(report["workload"]["measured_runs"], 3);
     assert_eq!(
         report["workload"]["stop_reason"],
         "minimum-runs-and-duration-satisfied"
     );
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
+    let directory = tempfile::tempdir().unwrap();
+    let report_path = directory.path().join("bandwidth.json");
+    let csv_path = directory.path().join("bandwidth.csv");
+    let png_path = directory.path().join("bandwidth.png");
+    let output = binary()
+        .args([
+            "bandwidth",
+            "--operation",
+            "copy",
+            "--bytes",
+            "103",
+            "--warmup",
+            "0",
+            "--min-runs",
+            "3",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "3",
+            "--export-json",
+        ])
+        .arg(&report_path)
+        .arg("--export-csv")
+        .arg(&csv_path)
+        .arg("--export-png")
+        .arg(&png_path)
+        .output()
+        .unwrap();
+    assert_success(&output.status, &output.stderr);
+
+    let report: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
+    assert_eq!(report["metadata"]["schema_version"], 3);
+    assert_eq!(report["workload"]["kind"], "streaming-bandwidth");
+    assert_eq!(report["workload"]["requested_working_set_bytes"], 103);
+    assert_eq!(report["workload"]["allocated_working_set_bytes"], 104);
+    assert_eq!(report["workload"]["measured_bytes_per_run"], 208);
+    assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
+    assert!(
+        report["backend"]["traffic_scope"]
+            .as_str()
+            .unwrap()
+            .contains("not hardware-counter DRAM")
+    );
+    assert!(std::fs::metadata(csv_path).unwrap().len() > 0);
+    assert!(std::fs::metadata(png_path).unwrap().len() > 0);
 }
 
 #[test]

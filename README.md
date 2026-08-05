@@ -25,6 +25,18 @@ cargo run --release -- gemm \
   --export-csv samples.csv
 ```
 
+运行可移植的 CPU streaming reference，并导出逐轮吞吐图：
+
+```bash
+cargo run --release -- bandwidth \
+  --operation copy --bytes 268435456 \
+  --min-runs 20 --min-duration 2 --max-runs 1000 --warmup 3 \
+  --export-json bandwidth.json --export-csv bandwidth.csv \
+  --export-png bandwidth.png
+```
+
+`read` 和 `write` 每轮计数一个工作集，`copy` 每轮计数一次源读取和一次目标写入。工作集会向上取整为完整的 `u64` 元素，报告同时保存请求值、实际分配值及每轮计数字节。这里的 GB/s 是显式 streaming 循环的算法字节数除以同步 wall time；它会受到 cache、write allocation 和系统流量影响，没有 memory-controller counter 时不称为精确 DRAM 带宽。默认 256 MiB 工作集旨在减少 cache 主导的风险，用户仍应按目标芯片调整。
+
 macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-reference`。也可以用 `--backend accelerate` 或 `--backend cpu-reference` 显式指定。Accelerate 是 Apple 系统优化库路径，但结果不会被描述成直接 AMX 测量。请使用 release 构建；debug 构建的数字没有比较价值。
 
 ## 输出语义
@@ -45,12 +57,13 @@ macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-referen
 | FP32 CPU reference GEMM | 已实现 |
 | 预热、原始样本、稳健统计 | 已实现 |
 | 抽样结果正确性校验 | 已实现 |
-| JSON/CSV 导出 | 已实现 |
+| JSON/CSV 导出与 bandwidth PNG 派生图 | 已实现 |
 | Accelerate FP32 SGEMM | 已实现（需在 macOS 验证） |
 | MPS/Metal | 规划中 |
 | FP16/BF16/INT8 | 规划中 |
 | W4A16、GGUF IQ、MXFP4-like | 研究阶段 |
-| 独立统一内存带宽测试 | 规划中 |
+| CPU streaming read/write/copy reference | 已实现 |
+| Metal streaming bandwidth | 规划中（依赖 Metal runtime） |
 
 ## 可复现性
 
