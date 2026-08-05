@@ -1,0 +1,34 @@
+//! Canonical, device-independent definitions of quantized storage formats.
+//!
+//! These implementations are correctness references. They do not imply that a
+//! backend has native low-precision arithmetic support.
+
+mod int4;
+mod int8;
+
+pub use int4::{ErrorMetrics, W4A16Config, W4A16Weights, ZeroPointPolicy};
+pub use int8::{W8A8Config, gemm_w8a8_i32};
+
+/// Errors produced while validating, packing, or evaluating a format.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum QuantizationError {
+    #[error("{name} length is {actual}, expected {expected}")]
+    Length {
+        name: &'static str,
+        actual: usize,
+        expected: usize,
+    },
+    #[error("matrix dimensions overflow addressable memory")]
+    DimensionOverflow,
+    #[error("group size must be greater than zero")]
+    ZeroGroupSize,
+    #[error("{name} contains a non-finite value at index {index}")]
+    NonFiniteInput { name: &'static str, index: usize },
+    #[error("INT32 accumulation overflowed at output element ({row}, {column})")]
+    AccumulatorOverflow { row: usize, column: usize },
+}
+
+pub(crate) fn elements(rows: usize, columns: usize) -> Result<usize, QuantizationError> {
+    rows.checked_mul(columns)
+        .ok_or(QuantizationError::DimensionOverflow)
+}
