@@ -1,0 +1,60 @@
+# PrecisionBench
+
+PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
+
+项目当前处于基础设施阶段。已经提供可运行的 CPU reference GEMM、统计分析、正确性校验、硬件信息以及 JSON/CSV 报告。Metal、MPS/Accelerate 和低比特 fused kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。当前输出不得解释为 Apple GPU 或 AMX 峰值。
+
+## 快速开始
+
+需要 Rust 1.85 或更高版本：
+
+```bash
+cargo build --release
+cargo run --release -- info
+cargo run --release -- gemm --m 256 --n 256 --k 256 --runs 20 --warmup 3
+```
+
+导出机器可读报告：
+
+```bash
+cargo run --release -- gemm \
+  --m 512 --n 512 --k 512 \
+  --runs 30 --warmup 5 \
+  --export-json report.json \
+  --export-csv samples.csv
+```
+
+`cpu-reference` 是用于校验基准框架的朴素 FP32 实现，不代表优化 CPU 性能。请使用 release 构建；debug 构建的数字没有比较价值。
+
+## 输出语义
+
+- `GFLOP/s` 是按逻辑 GEMM 工作量 `2 × M × N × K` 计算的 achieved throughput。
+- 延迟百分位来自未经截尾的原始样本；trimmed mean 只用于稳健均值。
+- 报告保存每轮样本、构建版本、后端、存储类型、计算类型和执行模式。
+- 未来低比特格式会区分 storage datatype 与 executed datatype。软件解码 FP4 不会被标记成原生 FP4 TOPS。
+- GEMM 的逻辑字节数不会冒充物理 DRAM 带宽；带宽将由独立 workload 测量。
+
+详细测量约定见 [科学设计](docs/DESIGN.md)，开发约束见 [贡献指南](docs/CONTRIBUTING.md)。
+
+## 支持范围
+
+| 能力 | 状态 |
+|---|---|
+| CLI、硬件摘要 | 已实现 |
+| FP32 CPU reference GEMM | 已实现 |
+| 预热、原始样本、稳健统计 | 已实现 |
+| 抽样结果正确性校验 | 已实现 |
+| JSON/CSV 导出 | 已实现 |
+| Accelerate/MPS/Metal | 规划中 |
+| FP16/BF16/INT8 | 规划中 |
+| W4A16、GGUF IQ、MXFP4-like | 研究阶段 |
+| 独立统一内存带宽测试 | 规划中 |
+
+## 可复现性
+
+比较报告时应使用相同的芯片 SKU、macOS/SDK、供电模式、矩阵形状、后端、累加类型和工具版本。运行期间关闭明显的后台负载，并保留原始样本。跨格式测试还需要轮转执行顺序，以降低温度和 DVFS 偏差。
+
+## License
+
+Apache License 2.0。详见 [LICENSE](LICENSE)。
+

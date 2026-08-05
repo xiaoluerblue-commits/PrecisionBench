@@ -1,0 +1,220 @@
+use std::{
+    fs::File,
+    io::{BufWriter, Write},
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::Serialize;
+
+use crate::{
+    backend::{BackendDescriptor, GemmShape, Validation},
+    benchmark::statistics::Statistics,
+    error::Result,
+    hardware::HardwareInfo,
+};
+
+#[derive(Debug, Serialize)]
+pub struct ReportMetadata {
+    pub schema_version: u32,
+    pub tool_version: &'static str,
+    pub unix_timestamp_seconds: u64,
+}
+
+impl ReportMetadata {
+    pub fn now() -> Self {
+        Self {
+            schema_version: 1,
+            tool_version: env!("CARGO_PKG_VERSION"),
+            unix_timestamp_seconds: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct BenchmarkReport {
+    pub metadata: ReportMetadata,
+    pub hardware: HardwareInfo,
+    pub workload: WorkloadReport,
+    pub backend: BackendReport,
+    pub statistics: Statistics,
+    pub validation: Validation,
+    pub samples_ms: Vec<f64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkloadReport {
+    pub kind: &'static str,
+    pub m: usize,
+    pub n: usize,
+    pub k: usize,
+    pub warmup_runs: usize,
+    pub measured_runs: usize,
+    pub seed: u64,
+    pub algorithmic_operations: u128,
+    pub median_gflops: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BackendReport {
+    pub name: &'static str,
+    pub device: &'static str,
+    pub storage_datatype: &'static str,
+    pub compute_datatype: &'static str,
+    pub accumulator_datatype: &'static str,
+    pub execution_mode: &'static str,
+    pub timing_scope: &'static str,
+}
+
+impl BenchmarkReport {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        metadata: ReportMetadata,
+        hardware: HardwareInfo,
+        shape: GemmShape,
+        warmup_runs: usize,
+        seed: u64,
+        backend: BackendDescriptor,
+        operations: u128,
+        median_gflops: f64,
+        samples_ms: Vec<f64>,
+        statistics: Statistics,
+        validation: Validation,
+    ) -> Self {
+        Self {
+            metadata,
+            hardware,
+            workload: WorkloadReport {
+                kind: "dense-gemm",
+                m: shape.m,
+                n: shape.n,
+                k: shape.k,
+                warmup_runs,
+                measured_runs: samples_ms.len(),
+                seed,
+                algorithmic_operations: operations,
+                median_gflops,
+            },
+            backend: BackendReport {
+                name: backend.name,
+                device: backend.device,
+                storage_datatype: backend.storage_datatype,
+                compute_datatype: backend.compute_datatype,
+                accumulator_datatype: backend.accumulator_datatype,
+                execution_mode: backend.execution_mode,
+                timing_scope: backend.timing_scope,
+            },
+            statistics,
+            validation,
+            samples_ms,
+        }
+    }
+
+    pub fn print_terminal(&self) {
+        println!("PrecisionBench v{}", self.metadata.tool_version);
+        println!("{}", self.hardware);
+        println!(
+            "Workload: GEMM M={} N={} K={} | {:.3} GFLOP/run",
+            self.workload.m,
+            self.workload.n,
+            self.workload.k,
+            self.workload.algorithmic_operations as f64 / 1.0e9
+        );
+        println!(
+            "Backend: {} | storage={} compute={} accumulator={} | mode={}",
+            self.backend.name,
+            self.backend.storage_datatype,
+            self.backend.compute_datatype,
+            self.backend.accumulator_datatype,
+            self.backend.execution_mode
+        );
+        println!(
+            "Median: {:.3} ms | P95: {:.3} ms | mean: {:.3} ms | stddev: {:.3} ms",
+            self.statistics.median_ms,
+            self.statistics.p95_ms,
+            self.statistics.mean_ms,
+            self.statistics.stddev_ms
+        );
+        println!(
+            "Achieved: {:.3} GFLOP/s (algorithmic)",
+            self.workload.median_gflops
+        );
+        println!(
+            "Validation: passed ({} samples, max abs {:.3e}, max rel {:.3e}, RMSE {:.3e})",
+            self.validation.checked_elements,
+            self.validation.max_absolute_error,
+            self.validation.max_relative_error,
+            self.validation.rmse
+        );
+        println!(
+            "NOTE: cpu-reference is a correctness baseline, not optimized Apple hardware throughput."
+        );
+    }
+
+    pub fn write_json(&self, path: &Path) -> Result<()> {
+        let mut writer = BufWriter::new(File::create(path)?);
+        serde_json::to_writer_pretty(&mut writer, self)?;
+        writer.write_all(b"\n")?;
+        Ok(())
+    }
+
+    pub fn write_csv(&self, path: &Path) -> Result<()> {
+        let mut writer = csv::Writer::from_path(path)?;
+        writer.write_record(["run", "latency_ms", "backend", "timing_scope"])?;
+        for (index, sample) in self.samples_ms.iter().enumerate() {
+            writer.write_record([
+                (index + 1).to_string(),
+                format!("{sample:.9}"),
+                self.backend.name.to_owned(),
+                self.backend.timing_scope.to_owned(),
+            ])?;
+        }
+        writer.flush()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::Validation;
+
+    #[test]
+    fn writes_raw_samples_to_csv() {
+        let report = BenchmarkReport::new(
+            ReportMetadata::now(),
+            HardwareInfo::detect(),
+            GemmShape { m: 1, n: 1, k: 1 },
+            1,
+            42,
+            BackendDescriptor {
+                name: "test",
+                device: "CPU",
+                storage_datatype: "FP32",
+                compute_datatype: "FP32",
+                accumulator_datatype: "FP32",
+                execution_mode: "reference",
+                timing_scope: "wall",
+            },
+            2,
+            0.002,
+            vec![1.0, 2.0],
+            Statistics::from_milliseconds(&[1.0, 2.0]).unwrap(),
+            Validation {
+                checked_elements: 1,
+                max_absolute_error: 0.0,
+                max_relative_error: 0.0,
+                rmse: 0.0,
+            },
+        );
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("samples.csv");
+        report.write_csv(&path).unwrap();
+        let csv = std::fs::read_to_string(path).unwrap();
+        assert!(csv.contains("1,1.000000000,test,wall"));
+        assert!(csv.contains("2,2.000000000,test,wall"));
+    }
+}
