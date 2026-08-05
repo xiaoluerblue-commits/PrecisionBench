@@ -2,6 +2,7 @@ mod backend;
 mod benchmark;
 mod cli;
 mod error;
+pub mod format;
 mod hardware;
 mod report;
 
