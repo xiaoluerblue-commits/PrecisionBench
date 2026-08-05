@@ -107,6 +107,9 @@ MLX 等惰性或异步框架必须 materialize 输出并同步。只测 command 
 - `IQ2/IQ3` 只接受完整名称和版本，例如某个具体 GGUF block layout；合成码本不得冒用 IQ 名称。
 - `MXFP4/NVFP4` 必须记录元素编码、block size 和 scale 编码。在 Apple GPU 上软件解码时明确标记为 emulated/decode-compute。
 
+已采用格式的规范版本、字节布局与本地转换策略记录在
+[`FORMAT_SPECIFICATIONS.md`](FORMAT_SPECIFICATIONS.md)，实现与测试必须以该文件为准。
+
 ## 8. 能力探测
 
 硬件层只输出公开 API 或系统查询可验证的事实：芯片/设备名、OS、内存、Metal family 与限制。GPU core 数、当前频率和标称带宽不存在稳定 API 时返回 unknown。若将来加入 SKU 数据库，其值必须标为 database/advertised，而不是 measured。

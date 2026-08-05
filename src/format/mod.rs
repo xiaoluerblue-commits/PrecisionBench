@@ -5,9 +5,13 @@
 
 mod int4;
 mod int8;
+mod iq;
+mod mxfp4;
 
 pub use int4::{ErrorMetrics, W4A16Config, W4A16Weights, ZeroPointPolicy};
 pub use int8::{W8A8Config, gemm_w8a8_i32};
+pub use iq::{IqFormat, UnsupportedFormat, iq_reference_support};
+pub use mxfp4::{E2M1Rounding, MxFp4Config, MxFp4Tensor, ScaleSelection};
 
 /// Errors produced while validating, packing, or evaluating a format.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
