@@ -47,6 +47,21 @@ cargo run --release -- bandwidth \
   --export-png bandwidth.png
 ```
 
+多后端实验使用可复现轮转顺序；单个平台不支持某后端时会记录
+`unsupported` 并继续：
+
+```bash
+cargo run --release -- suite \
+  --backends cpu-reference,accelerate,metal \
+  --workloads gemm,bandwidth-read,bandwidth-write,bandwidth-copy \
+  --rounds 3 --m 4096 --n 4096 --k 4096 \
+  --bandwidth-bytes 1073741824 \
+  --export-json suite.json
+```
+
+suite 的趋势仅用于提示潜在热漂移。工具无法通过稳定公开 API 获得温度时会输出
+`unknown`，并且只允许相同 workload、计时范围、后端和数值语义的结果参与排名。
+
 `read` 和 `write` 每轮计数一个工作集，`copy` 每轮计数一次源读取和一次目标写入。工作集会向上取整为完整的 `u64` 元素，报告同时保存请求值、实际分配值及每轮计数字节。这里的 GB/s 是显式 streaming 循环的算法字节数除以同步 wall time；它会受到 cache、write allocation 和系统流量影响，没有 memory-controller counter 时不称为精确 DRAM 带宽。默认 256 MiB 工作集旨在减少 cache 主导的风险，用户仍应按目标芯片调整。
 
 macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-reference`。也可以用 `--backend accelerate` 或 `--backend cpu-reference` 显式指定。Accelerate 是 Apple 系统优化库路径，但结果不会被描述成直接 AMX 测量。请使用 release 构建；debug 构建的数字没有比较价值。

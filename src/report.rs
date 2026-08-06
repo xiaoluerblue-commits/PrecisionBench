@@ -82,7 +82,40 @@ pub struct BackendReport {
     pub quantization: Option<QuantizationDescriptor>,
 }
 
+/// Exact semantic identity required before throughput values may be ranked.
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize)]
+pub struct ComparisonKey {
+    pub workload: String,
+    pub timing_scope: String,
+    pub backend: String,
+    pub storage_datatype: String,
+    pub compute_datatype: String,
+    pub accumulator_datatype: String,
+}
+
+impl ComparisonKey {
+    pub fn ensure_compatible(&self, other: &Self) -> Result<()> {
+        if self == other {
+            Ok(())
+        } else {
+            Err(crate::error::Error::InvalidConfiguration(
+                "incompatible results cannot be ranked".to_owned(),
+            ))
+        }
+    }
+}
+
 impl BenchmarkReport {
+    pub fn comparison_key(&self) -> ComparisonKey {
+        ComparisonKey {
+            workload: self.workload.kind.to_owned(),
+            timing_scope: self.backend.timing_scope.to_owned(),
+            backend: self.backend.name.to_owned(),
+            storage_datatype: self.backend.storage_datatype.to_owned(),
+            compute_datatype: self.backend.compute_datatype.to_owned(),
+            accumulator_datatype: self.backend.accumulator_datatype.to_owned(),
+        }
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         metadata: ReportMetadata,

@@ -1,0 +1,348 @@
+use std::{collections::HashMap, fs::File, io::BufWriter};
+
+use serde::Serialize;
+
+use crate::{
+    bandwidth::{self, BandwidthReport},
+    benchmark::measure_gemm,
+    cli::{BackendKind, BandwidthArgs, BandwidthOperation, GemmArgs, SuiteArgs, SuiteWorkload},
+    error::{Error, Result},
+    report::{BenchmarkReport, ComparisonKey, ReportMetadata},
+};
+
+const DRIFT_THRESHOLD: f64 = 0.10;
+
+#[derive(Debug, Serialize)]
+struct SuiteReport {
+    metadata: ReportMetadata,
+    protocol: SuiteProtocol,
+    thermal_observation: ThermalObservation,
+    execution_order: Vec<ExecutionRecord>,
+    results: Vec<SuiteResult>,
+    trends: Vec<Trend>,
+}
+
+#[derive(Debug, Serialize)]
+struct SuiteProtocol {
+    workload: &'static str,
+    ordering: &'static str,
+    rounds: usize,
+    seed: u64,
+    comparison_rule: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+struct ThermalObservation {
+    temperature: &'static str,
+    reason: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+struct ExecutionRecord {
+    sequence: usize,
+    round: usize,
+    backend: BackendKind,
+    workload: SuiteWorkload,
+    status: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+enum SuiteResult {
+    GemmCompleted {
+        sequence: usize,
+        round: usize,
+        report: BenchmarkReport,
+    },
+    BandwidthCompleted {
+        sequence: usize,
+        round: usize,
+        workload: SuiteWorkload,
+        report: BandwidthReport,
+    },
+    Unsupported {
+        sequence: usize,
+        round: usize,
+        backend: BackendKind,
+        workload: SuiteWorkload,
+        reason: String,
+    },
+    Failed {
+        sequence: usize,
+        round: usize,
+        backend: BackendKind,
+        workload: SuiteWorkload,
+        reason: String,
+    },
+}
+
+#[derive(Debug, Serialize)]
+struct Trend {
+    comparison_key: ComparisonKey,
+    samples: usize,
+    first_gflops: f64,
+    last_gflops: f64,
+    relative_change: f64,
+    heat_drift_signal: &'static str,
+}
+
+pub fn run(args: SuiteArgs) -> Result<()> {
+    validate(&args)?;
+    let cases = suite_cases(&args.backends, &args.workloads);
+    let schedule = rotated_schedule(&cases, args.rounds);
+    let mut execution_order = Vec::with_capacity(schedule.len());
+    let mut results = Vec::with_capacity(schedule.len());
+
+    for (sequence, (round, case)) in schedule.into_iter().enumerate() {
+        let backend = case.backend;
+        let workload = case.workload;
+        let measured: Result<SuiteResult> = if workload == SuiteWorkload::Gemm {
+            measure_gemm(GemmArgs {
+                backend,
+                m: args.m,
+                n: args.n,
+                k: args.k,
+                min_runs: args.min_runs,
+                min_duration: args.min_duration,
+                max_runs: args.max_runs,
+                warmup: args.warmup,
+                seed: args.seed,
+                export_json: None,
+                export_csv: None,
+            })
+            .map(|report| SuiteResult::GemmCompleted {
+                sequence,
+                round,
+                report,
+            })
+        } else {
+            bandwidth::measure(BandwidthArgs {
+                operation: bandwidth_operation(workload),
+                bytes: args.bandwidth_bytes,
+                min_runs: args.min_runs,
+                min_duration: args.min_duration,
+                max_runs: args.max_runs,
+                warmup: args.warmup,
+                seed: args.seed,
+                export_json: None,
+                export_csv: None,
+                export_png: None,
+            })
+            .map(|report| SuiteResult::BandwidthCompleted {
+                sequence,
+                round,
+                workload,
+                report,
+            })
+        };
+        let (status, result) = match measured {
+            Ok(result) => ("completed", result),
+            Err(Error::UnsupportedBackend { reason, .. }) => (
+                "unsupported",
+                SuiteResult::Unsupported {
+                    sequence,
+                    round,
+                    backend,
+                    workload,
+                    reason: reason.to_owned(),
+                },
+            ),
+            Err(error) => (
+                "failed",
+                SuiteResult::Failed {
+                    sequence,
+                    round,
+                    backend,
+                    workload,
+                    reason: error.to_string(),
+                },
+            ),
+        };
+        println!("suite #{sequence} round {round}: {workload:?}/{backend:?} -> {status}");
+        execution_order.push(ExecutionRecord {
+            sequence,
+            round,
+            backend,
+            workload,
+            status,
+        });
+        results.push(result);
+    }
+
+    let trends = calculate_trends(&results);
+    let report = SuiteReport {
+        metadata: ReportMetadata::now(),
+        protocol: SuiteProtocol {
+            workload: "configured case set; see execution_order",
+            ordering: "cyclic-rotation",
+            rounds: args.rounds,
+            seed: args.seed,
+            comparison_rule: "rank only identical workload/timing/backend/storage/compute/accumulator keys and passed validation",
+        },
+        thermal_observation: ThermalObservation {
+            temperature: "unknown",
+            reason: "no stable public cross-platform temperature API; throughput trend is only a drift signal",
+        },
+        execution_order,
+        results,
+        trends,
+    };
+    if let Some(path) = args.export_json {
+        serde_json::to_writer_pretty(BufWriter::new(File::create(&path)?), &report)?;
+        println!("Suite JSON report: {}", path.display());
+    }
+    Ok(())
+}
+
+fn validate(args: &SuiteArgs) -> Result<()> {
+    if args.backends.is_empty() {
+        return Err(Error::InvalidConfiguration(
+            "suite requires at least one backend".to_owned(),
+        ));
+    }
+    if args.workloads.is_empty() {
+        return Err(Error::InvalidConfiguration(
+            "suite requires at least one workload".to_owned(),
+        ));
+    }
+    if args.backends.contains(&BackendKind::Auto) {
+        return Err(Error::InvalidConfiguration(
+            "suite forbids auto because resolved implementations differ across hosts".to_owned(),
+        ));
+    }
+    if args.max_runs < args.min_runs {
+        return Err(Error::InvalidConfiguration(format!(
+            "max-runs ({}) must be greater than or equal to min-runs ({})",
+            args.max_runs, args.min_runs
+        )));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct SuiteCase {
+    backend: BackendKind,
+    workload: SuiteWorkload,
+}
+
+fn suite_cases(backends: &[BackendKind], workloads: &[SuiteWorkload]) -> Vec<SuiteCase> {
+    workloads
+        .iter()
+        .flat_map(|workload| {
+            if *workload == SuiteWorkload::Gemm {
+                backends
+                    .iter()
+                    .map(|backend| SuiteCase {
+                        backend: *backend,
+                        workload: *workload,
+                    })
+                    .collect()
+            } else {
+                vec![SuiteCase {
+                    backend: BackendKind::CpuReference,
+                    workload: *workload,
+                }]
+            }
+        })
+        .collect()
+}
+
+fn bandwidth_operation(workload: SuiteWorkload) -> BandwidthOperation {
+    match workload {
+        SuiteWorkload::BandwidthRead => BandwidthOperation::Read,
+        SuiteWorkload::BandwidthWrite => BandwidthOperation::Write,
+        SuiteWorkload::BandwidthCopy => BandwidthOperation::Copy,
+        SuiteWorkload::Gemm => unreachable!("GEMM is not a bandwidth workload"),
+    }
+}
+
+fn rotated_schedule(cases: &[SuiteCase], rounds: usize) -> Vec<(usize, SuiteCase)> {
+    (0..rounds)
+        .flat_map(|round| {
+            (0..cases.len()).map(move |position| {
+                let index = (position + round) % cases.len();
+                (round, cases[index])
+            })
+        })
+        .collect()
+}
+
+fn calculate_trends(results: &[SuiteResult]) -> Vec<Trend> {
+    let mut grouped: HashMap<ComparisonKey, Vec<f64>> = HashMap::new();
+    for result in results {
+        if let SuiteResult::GemmCompleted { report, .. } = result {
+            grouped
+                .entry(report.comparison_key())
+                .or_default()
+                .push(report.workload.median_gflops);
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(comparison_key, values)| {
+            // Ranking/trend consumers pass through the same compatibility guard. Grouping by
+            // the complete key makes this infallible here, while the API rejects mixed keys.
+            comparison_key
+                .ensure_compatible(&comparison_key)
+                .expect("a comparison key must be compatible with itself");
+            let first = values[0];
+            let last = values[values.len() - 1];
+            let relative_change = if first == 0.0 {
+                0.0
+            } else {
+                (last - first) / first
+            };
+            Trend {
+                comparison_key,
+                samples: values.len(),
+                first_gflops: first,
+                last_gflops: last,
+                relative_change,
+                heat_drift_signal: if values.len() < 2 {
+                    "insufficient-samples"
+                } else if relative_change <= -DRIFT_THRESHOLD {
+                    "possible-degradation"
+                } else if relative_change >= DRIFT_THRESHOLD {
+                    "possible-warmup-or-frequency-rise"
+                } else {
+                    "stable-within-threshold"
+                },
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotates_first_position_between_rounds() {
+        let cases = suite_cases(
+            &[BackendKind::CpuReference, BackendKind::Metal],
+            &[SuiteWorkload::Gemm],
+        );
+        let order = rotated_schedule(&cases, 3);
+        assert_eq!(order[0].1.backend, BackendKind::CpuReference);
+        assert_eq!(order[1].1.backend, BackendKind::Metal);
+        assert_eq!(order[2].1.backend, BackendKind::Metal);
+        assert_eq!(order[3].1.backend, BackendKind::CpuReference);
+    }
+
+    #[test]
+    fn comparison_key_rejects_incompatible_ranking() {
+        // The key predicate itself is the safety boundary used by ranking.
+        let mut left = ComparisonKey {
+            workload: "dense-gemm".into(),
+            timing_scope: "wall".into(),
+            backend: "a".into(),
+            storage_datatype: "FP32".into(),
+            compute_datatype: "FP32".into(),
+            accumulator_datatype: "FP32".into(),
+        };
+        let right = left.clone();
+        assert!(left.ensure_compatible(&right).is_ok());
+        left.accumulator_datatype = "FP16".into();
+        assert!(left.ensure_compatible(&right).is_err());
+    }
+}

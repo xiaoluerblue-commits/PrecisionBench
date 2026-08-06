@@ -17,6 +17,51 @@ pub enum Command {
     Gemm(GemmArgs),
     /// Measure explicit streaming CPU memory traffic (not hardware-counter DRAM traffic).
     Bandwidth(BandwidthArgs),
+    /// Run a reproducible, rotated multi-backend/workload experiment.
+    Suite(SuiteArgs),
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct SuiteArgs {
+    /// Backends to rotate. The order is the first round's order.
+    #[arg(long, value_enum, value_delimiter = ',', default_values_t = [BackendKind::CpuReference, BackendKind::Accelerate, BackendKind::Metal])]
+    pub backends: Vec<BackendKind>,
+    /// Workloads included in each rotated round.
+    #[arg(long, value_enum, value_delimiter = ',', default_values_t = [SuiteWorkload::Gemm])]
+    pub workloads: Vec<SuiteWorkload>,
+    /// Number of rotated rounds. Each configured case is attempted once per round.
+    #[arg(long, default_value_t = 3, value_parser = positive_usize)]
+    pub rounds: usize,
+    #[arg(long, default_value_t = 256, value_parser = positive_usize)]
+    pub m: usize,
+    #[arg(long, default_value_t = 256, value_parser = positive_usize)]
+    pub n: usize,
+    #[arg(long, default_value_t = 256, value_parser = positive_usize)]
+    pub k: usize,
+    /// Working-set bytes for bandwidth workload cases.
+    #[arg(long, default_value_t = 268_435_456, value_parser = positive_usize)]
+    pub bandwidth_bytes: usize,
+    #[arg(long = "min-runs", default_value_t = 20, value_parser = positive_usize)]
+    pub min_runs: usize,
+    #[arg(long, default_value_t = 1.0, value_parser = non_negative_f64)]
+    pub min_duration: f64,
+    #[arg(long, default_value_t = 1000, value_parser = positive_usize)]
+    pub max_runs: usize,
+    #[arg(long, default_value_t = 3)]
+    pub warmup: usize,
+    #[arg(long, default_value_t = 0x5eed_u64)]
+    pub seed: u64,
+    #[arg(long)]
+    pub export_json: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SuiteWorkload {
+    Gemm,
+    BandwidthRead,
+    BandwidthWrite,
+    BandwidthCopy,
 }
 
 #[derive(Clone, Debug, Args)]
