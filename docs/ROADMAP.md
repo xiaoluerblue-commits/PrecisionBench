@@ -67,10 +67,10 @@
 
 依赖：Phase 1B 的 Metal pipeline、双计时和 validation harness，以及 Phase 2B 的独立 bandwidth 语义。
 
-实现状态：group-wise signed W4A16 reference 与 fused custom Metal
+实现状态：W8A8/INT32 exact reference 与 custom Metal integer kernel、group-wise signed W4A16 reference 与 fused custom Metal
 decode-GEMM 已实现（packed nibble + per-column K-group FP32 scale + FP16
 activation + FP32 accumulation），尚待真实 Apple Silicon 验证。该路径明确标记为
-software decode-compute，不代表原生 INT4 TOPS。W8A8 Metal 尚未实现。
+software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待真实 Apple Silicon 验证；W8A8 不声称特定 native dot 指令或硬件 TOPS。
 
 ## Phase 4 — 标准化低比特格式
 

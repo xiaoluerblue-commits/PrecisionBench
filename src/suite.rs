@@ -309,7 +309,7 @@ fn calculate_trends(results: &[SuiteResult]) -> Vec<Trend> {
             grouped
                 .entry(report.comparison_key())
                 .or_default()
-                .push(report.workload.median_gflops);
+                .push(report.workload.median_giga_operations_per_second);
         }
     }
     grouped

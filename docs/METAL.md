@@ -1,7 +1,8 @@
 # Metal backend implementation note
 
-The `custom-metal-fp32` and `custom-metal-fp16-fp32-accumulate` backends are auditable correctness and research baselines. They compile
-`shaders/gemm_fp32.metal` with the system Metal runtime through `metal-rs 0.33`. It is neither an
+The `custom-metal-fp32`, `custom-metal-fp16-fp32-accumulate`, and
+`custom-metal-w8a8-i32` backends are auditable correctness and research baselines. They compile
+their shader source with the system Metal runtime through `metal-rs 0.33`. They are neither an
 MPS kernel nor evidence of a particular undocumented matrix instruction path.
 
 Each output element is assigned to one grid thread. The shader performs a scalar FP32 fused
@@ -22,6 +23,10 @@ model, macOS version, Xcode/SDK version, and command-buffer timestamp availabili
 Known limitations:
 
 - The scalar kernel is intentionally simple and is not expected to approach MPS performance.
+- The W8A8 kernel reads signed INT8 A/B, performs scalar integer multiplication,
+  and accumulates exact INT32 output in a prechecked non-overflow domain. It
+  shares the command error, synchronized-wall, and optional device-time path
+  with the floating-point kernels; it makes no instruction-selection claim.
 - The FP16 path stores operands and rounds each multiplication as FP16, then converts each product
   into an FP32 accumulator. Its validation reference uses FP16-rounded operands and a fixed 3%
   relative tolerance with a conservative K-scaled absolute bound. It has an odd-shape macOS test,
