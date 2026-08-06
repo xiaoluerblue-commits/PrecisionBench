@@ -77,6 +77,26 @@ MLX 等惰性或异步框架必须 materialize 输出并同步。只测 command 
 
 采用双重停止条件：至少 `min_runs` 次且至少累计测量 `min_duration`，并设置 `max_runs` 安全上限。若先触及上限，报告明确标记 duration 未满足。不同格式/后端应轮转或随机顺序，避免固定顺序与温升耦合。
 
+### 4.5 End-to-end CPU reference 场景
+
+最小 end-to-end workload 使用独立 kind `end-to-end-cpu-gemm`，不能与
+`dense-gemm` 混排。每个 wall-time 样本依次包含：
+
+1. 新分配 FP32 A、B、零填充 C；
+2. 以报告中的固定 seed 确定性生成并物化 A/B；
+3. 同步 portable CPU reference GEMM；
+4. 在读取 elapsed time 前消费输出。
+
+CPU 与 host memory 是同一执行路径，因此 host-to-device transfer 明确为
+`not applicable`，而不是零成本 GPU transfer。Vec deallocation 在样本区间之后，
+FP64 抽样 validation 在全部正式样本之后，二者均明确排除。报告以结构化
+`timing_components` 逐项记录 included/detail，并保留全部 wall samples。
+
+`2*M*N*K / full scoped wall time` 只能称为 end-to-end effective operation rate；
+它包含分配与输入生成，不是 kernel-only throughput。输入/输出 allocation bytes 仅说明
+对象大小，不用于声称内存带宽。其 `ComparisonKey` 必须携带独立 workload、完整 timing
+scope、backend 和 datatype，现有 kernel-GEMM `compare` 必须拒绝该报告。
+
 ## 5. 统计约定
 
 保留全部原始样本。正式摘要包含：

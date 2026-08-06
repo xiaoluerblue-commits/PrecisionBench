@@ -23,6 +23,41 @@ pub enum Command {
     Suite(SuiteArgs),
     /// Compare two compatible, validated versioned GEMM JSON reports.
     Compare(CompareArgs),
+    /// Measure an explicitly scoped allocation-to-result CPU GEMM scenario.
+    EndToEnd(EndToEndArgs),
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct EndToEndArgs {
+    /// Execution path. Only the portable CPU reference scenario is currently defined.
+    #[arg(long, value_enum, default_value_t = EndToEndBackendKind::CpuReference)]
+    pub backend: EndToEndBackendKind,
+    #[arg(long, default_value_t = 256, value_parser = positive_usize)]
+    pub m: usize,
+    #[arg(long, default_value_t = 256, value_parser = positive_usize)]
+    pub n: usize,
+    #[arg(long, default_value_t = 256, value_parser = positive_usize)]
+    pub k: usize,
+    #[arg(long = "min-runs", alias = "runs", default_value_t = 20, value_parser = positive_usize)]
+    pub min_runs: usize,
+    #[arg(long, default_value_t = 1.0, value_parser = non_negative_f64)]
+    pub min_duration: f64,
+    #[arg(long, default_value_t = 1000, value_parser = positive_usize)]
+    pub max_runs: usize,
+    #[arg(long, default_value_t = 3)]
+    pub warmup: usize,
+    #[arg(long, default_value_t = 0x5eed_u64)]
+    pub seed: u64,
+    #[arg(long)]
+    pub export_json: Option<PathBuf>,
+    #[arg(long)]
+    pub export_csv: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EndToEndBackendKind {
+    CpuReference,
 }
 
 #[derive(Clone, Debug, Args)]

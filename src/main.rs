@@ -4,6 +4,7 @@ mod benchmark;
 mod cli;
 mod compare;
 mod decode;
+mod end_to_end;
 mod error;
 pub mod format;
 mod hardware;
@@ -44,5 +45,6 @@ fn run() -> Result<()> {
         Command::Decode(args) => decode::run(args),
         Command::Suite(args) => suite::run(args),
         Command::Compare(args) => compare::run(args),
+        Command::EndToEnd(args) => end_to_end::run(args),
     }
 }

@@ -63,6 +63,17 @@ CPU oracle、奇数尺寸验证和 wall/device 双计时，但仍待 Apple Silic
 
 完成条件：带宽指标与 GEMM effective traffic 在 schema 和 UI 中完全分离。
 
+## Phase 2C — 最小 End-to-end 场景（CPU reference 已实现）
+
+- 独立 `end-to-end-cpu-gemm` workload 与 compatibility key；
+- 每轮包含 A/B/C 分配、确定性 FP32 输入生成、同步 reference GEMM 和输出消费；
+- 结构化记录 transfer 不适用，以及 deallocation/validation 排除边界；
+- 双停止条件、原始 wall samples、FP64 抽样验证和 JSON/CSV 导出。
+
+完成条件：不能与 kernel-only GEMM 混排；effective operation rate 不宣传为 kernel
+throughput，allocation bytes 不宣传为带宽。GPU end-to-end 场景必须另行定义真实 upload、
+execution、synchronization 和 readback 边界，不能从本 CPU 场景推断。
+
 ## Phase 3 — INT8 与 W4A16
 
 - W8A8/INT32 与 storage-decode 模式；
