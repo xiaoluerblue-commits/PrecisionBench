@@ -193,6 +193,29 @@ fn rejects_a_maximum_below_the_minimum() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn bf16_metal_is_explicitly_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "metal-bf16-fp32",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("unsupported"));
+    assert!(stderr.contains("MSL 3.1 BF16 storage"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn suite_rotates_and_keeps_unsupported_results() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("suite.json");

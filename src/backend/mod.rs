@@ -73,11 +73,25 @@ pub fn create_backend(
         BackendKind::Mps => create_mps_backend(shape, seed),
         BackendKind::Metal => create_metal_backend(shape, seed),
         BackendKind::MetalFp16 => create_metal_fp16_backend(shape, seed),
+        BackendKind::MetalBf16Fp32 => create_metal_bf16_fp32_backend(shape, seed),
         BackendKind::MetalW4a16 => create_metal_w4a16_backend(shape, seed, group_size),
         BackendKind::MetalW8a8 => create_metal_w8a8_backend(shape, seed),
         BackendKind::MetalMxfp4 => create_metal_mxfp4_backend(shape, seed),
         BackendKind::Mlx => create_mlx_backend(shape, seed),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_bf16_fp32_backend(shape: GemmShape, seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(metal::MetalBf16Fp32::new(shape, seed)?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_bf16_fp32_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::MetalBf16Fp32,
+        reason: "Metal MSL 3.1 BF16 storage is only available on supported macOS devices",
+    })
 }
 
 fn create_mlx_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {

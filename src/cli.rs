@@ -212,6 +212,8 @@ pub enum BackendKind {
     Metal,
     /// Auditable custom Metal GEMM with FP16 operands and FP32 accumulation.
     MetalFp16,
+    /// BF16 storage converted explicitly to FP32 multiplication and accumulation.
+    MetalBf16Fp32,
     /// Fused packed signed INT4 weight decode + FP16 activation + FP32 accumulation.
     MetalW4a16,
     /// Signed INT8 operands, scalar integer multiply and exact INT32 accumulation.

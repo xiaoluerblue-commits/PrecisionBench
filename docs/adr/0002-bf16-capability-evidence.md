@@ -40,6 +40,11 @@ failed probe is specific to the device, OS, SDK/compiler runtime combination
 and does not assert that every API on that machine lacks BF16. Library BF16
 capabilities will need their own observations.
 
-Until a BF16 GEMM is implemented with a CPU oracle using BF16-rounded operands,
-fixed tolerances, odd dimensions, synchronized wall timing and device timing,
-BF16 remains capability-only and does not enter performance rankings.
+A custom GEMM is now implemented with BF16 round-to-nearest-even storage
+operands, fixed tolerances, odd-dimension validation, synchronized wall/device
+timing, and an explicit BF16-storage to FP32-compute/accumulation descriptor.
+Its actual GEMM source must compile and create a pipeline at backend creation;
+otherwise the backend is structured unsupported. This permits measuring the
+conversion path, but leaves native matrix arithmetic `unknown` and does not
+permit labeling the result native BF16 compute. Apple Silicon acceptance is
+still outstanding.

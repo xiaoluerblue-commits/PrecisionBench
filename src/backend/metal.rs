@@ -1,7 +1,7 @@
 use std::{ffi::c_void, mem::size_of, slice};
 
 use foreign_types::ForeignTypeRef;
-use half::f16;
+use half::{bf16, f16};
 use metal::{
     Buffer, CommandBufferRef, CommandQueue, CompileOptions, ComputePipelineState, Device,
     MTLCommandBufferStatus, MTLResourceOptions, MTLSize,
@@ -11,6 +11,7 @@ use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmDat
 use crate::error::{Error, Result};
 
 const SOURCE: &str = include_str!("../../shaders/gemm_fp32.metal");
+const BF16_SOURCE: &str = include_str!("../../shaders/gemm_bf16_fp32.metal");
 
 #[link(name = "objc")]
 unsafe extern "C" {
@@ -29,6 +30,7 @@ struct GemmDimensions {
 enum Precision {
     Fp32,
     Fp16Fp32Accumulate,
+    Bf16StorageFp32Compute,
 }
 
 struct MetalGemm {
@@ -54,23 +56,61 @@ impl MetalGemm {
         let data = match precision {
             Precision::Fp32 => GemmData::new(shape, seed)?,
             Precision::Fp16Fp32Accumulate => GemmData::new_fp16_rounded(shape, seed)?,
+            Precision::Bf16StorageFp32Compute => GemmData::new_bf16_rounded(shape, seed)?,
         };
         let device = Device::system_default()
             .ok_or_else(|| Error::Metal("no system-default Metal device".into()))?;
         let options = CompileOptions::new();
+        if matches!(precision, Precision::Bf16StorageFp32Compute) {
+            options.set_language_version(metal::MTLLanguageVersion::V3_1);
+        }
         let library = device
-            .new_library_with_source(SOURCE, &options)
-            .map_err(|error| Error::Metal(format!("shader compilation: {error}")))?;
+            .new_library_with_source(
+                if matches!(precision, Precision::Bf16StorageFp32Compute) {
+                    BF16_SOURCE
+                } else {
+                    SOURCE
+                },
+                &options,
+            )
+            .map_err(|error| {
+                if matches!(precision, Precision::Bf16StorageFp32Compute) {
+                    let _ = error;
+                    Error::UnsupportedBackend {
+                        backend: crate::cli::BackendKind::MetalBf16Fp32,
+                        reason: "current device/compiler rejected the MSL 3.1 bfloat GEMM probe; run `precision-bench info --json` for the runtime compiler diagnostic",
+                    }
+                } else {
+                    Error::Metal(format!("shader compilation: {error}"))
+                }
+            })?;
         let function_name = match precision {
             Precision::Fp32 => "gemm_fp32",
             Precision::Fp16Fp32Accumulate => "gemm_fp16_fp32_accumulate",
+            Precision::Bf16StorageFp32Compute => "gemm_bf16_storage_fp32_compute",
         };
-        let function = library
-            .get_function(function_name, None)
-            .map_err(|error| Error::Metal(format!("kernel lookup: {error}")))?;
+        let function = library.get_function(function_name, None).map_err(|error| {
+            if matches!(precision, Precision::Bf16StorageFp32Compute) {
+                Error::UnsupportedBackend {
+                    backend: crate::cli::BackendKind::MetalBf16Fp32,
+                    reason: "the MSL 3.1 bfloat library did not expose the required GEMM function",
+                }
+            } else {
+                Error::Metal(format!("kernel lookup: {error}"))
+            }
+        })?;
         let pipeline = device
             .new_compute_pipeline_state_with_function(&function)
-            .map_err(|error| Error::Metal(format!("pipeline creation: {error}")))?;
+            .map_err(|error| {
+                if matches!(precision, Precision::Bf16StorageFp32Compute) {
+                    Error::UnsupportedBackend {
+                        backend: crate::cli::BackendKind::MetalBf16Fp32,
+                        reason: "current device rejected creation of the MSL 3.1 bfloat GEMM pipeline",
+                    }
+                } else {
+                    Error::Metal(format!("pipeline creation: {error}"))
+                }
+            })?;
         let queue = device.new_command_queue();
         let (a_data, b_data) = data.inputs();
         let (a, b) = match precision {
@@ -88,6 +128,22 @@ impl MetalGemm {
                     .iter()
                     .copied()
                     .map(f16::from_f32)
+                    .collect::<Vec<_>>();
+                (
+                    buffer_from_slice(&device, &a),
+                    buffer_from_slice(&device, &b),
+                )
+            }
+            Precision::Bf16StorageFp32Compute => {
+                let a = a_data
+                    .iter()
+                    .copied()
+                    .map(bf16::from_f32)
+                    .collect::<Vec<_>>();
+                let b = b_data
+                    .iter()
+                    .copied()
+                    .map(bf16::from_f32)
                     .collect::<Vec<_>>();
                 (
                     buffer_from_slice(&device, &a),
@@ -169,6 +225,12 @@ impl MetalGemm {
                     "FP16/FP32-accumulate",
                 )
             }
+            Precision::Bf16StorageFp32Compute => self.data.validate_output_with_tolerance(
+                output,
+                2.0e-3,
+                1.0e-5 * f64::from(self.dimensions.k),
+                "BF16-storage/FP32-compute",
+            ),
         }
     }
 }
@@ -191,6 +253,20 @@ impl MetalFp16Fp32 {
             shape,
             seed,
             Precision::Fp16Fp32Accumulate,
+        )?))
+    }
+}
+
+/// BF16 storage operands explicitly converted to FP32 before FP32 FMA.
+/// Pipeline construction itself is the runtime MSL 3.1 bfloat capability gate.
+pub struct MetalBf16Fp32(MetalGemm);
+
+impl MetalBf16Fp32 {
+    pub fn new(shape: GemmShape, seed: u64) -> Result<Self> {
+        Ok(Self(MetalGemm::new(
+            shape,
+            seed,
+            Precision::Bf16StorageFp32Compute,
         )?))
     }
 }
@@ -233,6 +309,31 @@ impl_backend!(
     "FP16",
     "FP32"
 );
+impl GemmBackend for MetalBf16Fp32 {
+    fn descriptor(&self) -> BackendDescriptor {
+        BackendDescriptor {
+            name: "custom-metal-bf16-storage-fp32-compute",
+            device: "GPU/Metal",
+            storage_datatype: "BF16",
+            compute_datatype: "FP32 (explicit conversion from BF16)",
+            accumulator_datatype: "FP32",
+            execution_mode: "emulated/conversion-path custom-kernel; not native BF16 arithmetic",
+            timing_scope: "synchronized wall; device time reported separately",
+        }
+    }
+
+    fn run(&mut self) -> Result<()> {
+        self.0.run()
+    }
+
+    fn device_time_ms(&self) -> Option<f64> {
+        self.0.last_device_ms
+    }
+
+    fn validate(&self) -> Result<Validation> {
+        self.0.validate()
+    }
+}
 
 pub(crate) fn ensure_completed(buffer: &CommandBufferRef) -> Result<()> {
     match buffer.status() {
@@ -295,5 +396,12 @@ mod tests {
         let mut backend = MetalFp16Fp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
         backend.run().unwrap();
         assert!(backend.validate().unwrap().max_relative_error <= 3.0e-2);
+    }
+
+    #[test]
+    fn bf16_storage_fp32_compute_validates_odd_non_tile_aligned_shape() {
+        let mut backend = MetalBf16Fp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
+        backend.run().unwrap();
+        assert!(backend.validate().unwrap().max_relative_error <= 2.0e-3);
     }
 }
