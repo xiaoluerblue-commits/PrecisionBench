@@ -27,7 +27,7 @@ fn info_json_exposes_structured_capabilities() {
 }
 
 #[test]
-fn fixed_sample_plan_exports_schema_v6_report() {
+fn fixed_sample_plan_exports_schema_v7_report() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("report.json");
     let output = binary()
@@ -58,7 +58,7 @@ fn fixed_sample_plan_exports_schema_v6_report() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 6);
+    assert_eq!(report["metadata"]["schema_version"], 7);
     assert_eq!(report["backend"]["activation_datatype"], "FP32");
     assert_eq!(report["workload"]["measured_runs"], 3);
     assert_eq!(
@@ -66,6 +66,14 @@ fn fixed_sample_plan_exports_schema_v6_report() {
         "minimum-runs-and-duration-satisfied"
     );
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
+    let power = &report["hardware"]["execution_context"]["power_source"];
+    assert!(matches!(
+        power["status"].as_str(),
+        Some("observed" | "unknown")
+    ));
+    assert!(power["source"].is_string());
+    assert!(report["hardware"]["execution_context"]["low_power_mode"]["reason"].is_string());
+    assert!(report["backend"]["accelerate_execution_context"].is_null());
     assert!(report["device_samples_ms"].as_array().unwrap().is_empty());
     assert_eq!(
         report["workload"]["algorithmic_operation_semantics"],
@@ -107,7 +115,7 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 6);
+    assert_eq!(report["metadata"]["schema_version"], 7);
     assert_eq!(report["workload"]["kind"], "streaming-bandwidth");
     assert_eq!(report["workload"]["requested_working_set_bytes"], 103);
     assert_eq!(report["workload"]["allocated_working_set_bytes"], 104);

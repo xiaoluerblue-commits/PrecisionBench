@@ -10,7 +10,7 @@ use crate::{
     benchmark::statistics::Statistics,
     cli::{BackendKind, GemmPlotMetric},
     error::Result,
-    hardware::HardwareInfo,
+    hardware::{AccelerateExecutionContext, HardwareInfo, accelerate_execution_context},
 };
 use serde::Serialize;
 
@@ -24,7 +24,7 @@ pub struct ReportMetadata {
 impl ReportMetadata {
     pub fn now() -> Self {
         Self {
-            schema_version: 6,
+            schema_version: 7,
             tool_version: env!("CARGO_PKG_VERSION"),
             unix_timestamp_seconds: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -82,6 +82,8 @@ pub struct BackendReport {
     pub accumulator_datatype: &'static str,
     pub execution_mode: &'static str,
     pub timing_scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accelerate_execution_context: Option<AccelerateExecutionContext>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quantization: Option<QuantizationDescriptor>,
 }
@@ -215,6 +217,8 @@ impl BenchmarkReport {
                 accumulator_datatype: backend.accumulator_datatype,
                 execution_mode: backend.execution_mode,
                 timing_scope: backend.timing_scope,
+                accelerate_execution_context: (backend.name == "accelerate-sgemm")
+                    .then(accelerate_execution_context),
                 quantization,
             },
             statistics,
@@ -245,6 +249,21 @@ impl BenchmarkReport {
             self.backend.accumulator_datatype,
             self.backend.execution_mode
         );
+        if let Some(context) = &self.backend.accelerate_execution_context {
+            let qos = context
+                .calling_thread_qos
+                .value
+                .as_deref()
+                .unwrap_or("unknown");
+            let threads = context
+                .internal_thread_count
+                .value
+                .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+            let control = context.thread_control.value.as_deref().unwrap_or("unknown");
+            println!(
+                "Accelerate context: calling-thread QoS={qos} | internal threads={threads} | thread control={control}"
+            );
+        }
         println!(
             "Samples: {} in {:.3} s | stop={}",
             self.workload.measured_runs,
@@ -410,5 +429,56 @@ mod tests {
         let csv = std::fs::read_to_string(path).unwrap();
         assert!(csv.contains("1,1.000000000,,test,wall"));
         assert!(csv.contains("2,2.000000000,,test,wall"));
+    }
+
+    #[test]
+    fn accelerate_context_does_not_guess_internal_threads() {
+        let report = BenchmarkReport::new(
+            ReportMetadata::now(),
+            HardwareInfo::detect(),
+            GemmShape { m: 1, n: 1, k: 1 },
+            0,
+            1,
+            0.0,
+            1,
+            "minimum-runs-and-duration-satisfied",
+            1,
+            BackendKind::Accelerate,
+            BackendDescriptor {
+                workload_kind: crate::backend::WorkloadKind::DenseGemm,
+                name: "accelerate-sgemm",
+                device: "CPU/system-library",
+                storage_datatype: "FP32",
+                compute_datatype: "FP32",
+                accumulator_datatype: "FP32",
+                execution_mode: "library",
+                timing_scope: "synchronous wall",
+                algorithmic_operation_semantics: crate::backend::FLOAT_GEMM_SEMANTICS,
+                operation_rate_unit: "GFLOP/s",
+            },
+            None,
+            2,
+            0.002,
+            vec![1.0],
+            vec![],
+            Statistics::from_milliseconds(&[1.0]).unwrap(),
+            Validation {
+                checked_elements: 1,
+                max_absolute_error: 0.0,
+                max_relative_error: 0.0,
+                rmse: 0.0,
+            },
+        );
+        let context = report.backend.accelerate_execution_context.unwrap();
+        assert!(matches!(
+            context.internal_thread_count.status,
+            crate::hardware::EvidenceStatus::Unknown
+        ));
+        assert!(context.internal_thread_count.value.is_none());
+        assert_eq!(
+            context.thread_control.value.as_deref(),
+            Some("uncontrolled")
+        );
+        assert!(context.calling_thread_qos.source.contains("pthread"));
     }
 }

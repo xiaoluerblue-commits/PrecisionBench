@@ -31,17 +31,22 @@ python3 scripts/validate_macos.py --profile full
 release 记录中，不建议提交大型样本到 Git）：
 
 ```text
-environment.json       # OS、芯片、内存、供电、Xcode/SDK、Rust、Git、binary SHA-256
+environment.json       # OS、芯片、内存、归档开始时供电快照、Xcode/SDK、Rust、Git、binary SHA-256
 info.json              # PrecisionBench structured capability evidence
 manifest.json          # 完整执行清单、命令、case 状态和原因
 logs/*.stdout|stderr   # 每个 case 的原始控制台输出
 reports/*.json         # 原始 versioned report 与 wall/device samples
 ```
 
-每个成功 report 必须能解析、使用 schema v6 并包含非空 wall samples；GEMM/decode-GEMM
+每个成功 report 必须能解析、使用 schema v7 并包含非空 wall samples；GEMM/decode-GEMM
 还必须显式携带受支持 workload kind、structural activation datatype、operation semantics
 与 unit。具有 validation
 对象的 workload 还必须包含数值误差字段。CLI validation 失败会使 case 失败。
+
+`environment.json.archive_start_power_snapshot` 只是整批运行开始时的补充快照。每个普通
+report 的 `hardware.execution_context` 是该 case 完成、报告组装时的结构化 observation，
+并保留 source/reason；两者时间边界不同，不应用前者覆盖后者。若运行中供电状态变化，
+应保留这种差异并判定实验不可直接比较，而不是选择其中一个值隐藏矛盾。
 
 脚本退出码严格区分：
 

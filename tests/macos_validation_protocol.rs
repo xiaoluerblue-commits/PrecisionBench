@@ -115,7 +115,7 @@ assert not module.unsupported_text('validation mismatch: max absolute error')
 }
 
 #[test]
-fn report_validator_requires_schema_v6_activation_and_explicit_gemm_taxonomy() {
+fn report_validator_requires_schema_v7_context_activation_and_explicit_gemm_taxonomy() {
     let script = r#"
 import importlib.util
 import json
@@ -127,7 +127,11 @@ module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 base = {
-    'metadata': {'schema_version': 6},
+    'metadata': {'schema_version': 7},
+    'hardware': {'execution_context': {
+        'power_source': {'status': 'unknown', 'source': 'test', 'reason': 'not observed'},
+        'low_power_mode': {'status': 'observed', 'value': False, 'source': 'test', 'reason': 'observed'},
+    }},
     'samples_ms': [1.0],
     'validation': {'max_absolute_error': 0.0, 'max_relative_error': 0.0, 'rmse': 0.0},
     'workload': {
@@ -143,10 +147,14 @@ with tempfile.TemporaryDirectory() as directory:
     assert module.validate_report(path) is None
     assert module.validate_report(path, 'dense-gemm') is None
     assert 'does not match expected' in module.validate_report(path, 'decode-gemm')
-    base['metadata']['schema_version'] = 5
-    path.write_text(json.dumps(base), encoding='utf-8')
-    assert 'schema v6' in module.validate_report(path)
     base['metadata']['schema_version'] = 6
+    path.write_text(json.dumps(base), encoding='utf-8')
+    assert 'schema v7' in module.validate_report(path)
+    base['metadata']['schema_version'] = 7
+    del base['hardware']['execution_context']['power_source']['source']
+    path.write_text(json.dumps(base), encoding='utf-8')
+    assert 'evidence source' in module.validate_report(path)
+    base['hardware']['execution_context']['power_source']['source'] = 'test'
     base['workload']['kind'] = 'decode-gemm'
     del base['workload']['operation_rate_unit']
     path.write_text(json.dumps(base), encoding='utf-8')

@@ -71,6 +71,16 @@ CPU streaming reference 对每轮显式算法流量计数：read/write 为一个
 
 使用单调时钟测量同步函数调用。未来的 Accelerate backend 同时记录线程设置和 QoS。不得声称系统库内部必然使用 AMX。
 
+普通报告的 `hardware.execution_context` 在报告组装时 best-effort 记录当前 system power
+source 与 Low Power Mode。每项 observation 均包含 `status/value/source/reason`；查询
+失败时 value 缺省且 status 为 `unknown`，禁止按芯片或设备属性推断。Metal device 的
+`is_low_power` 是静态设备属性，不等价于当前系统 Low Power Mode。
+
+Accelerate GEMM 的 `backend.accelerate_execution_context` 记录调用 benchmark thread
+的公开 pthread QoS class/relative priority。Accelerate 没有稳定公开 API 报告 SGEMM
+内部 worker 数量，因此 `internal_thread_count` 必须为 unknown；本项目未设置私有线程
+控制，`thread_control` 明确为 `uncontrolled`。调用线程 QoS 不能解释为 worker QoS。
+
 ### 4.3 GPU 与异步框架
 
 至少提供两种时间：
@@ -203,7 +213,9 @@ GEMM PNG 可选择 synchronized wall/device latency（`ms`），或由每个原�
 图例及运行序号语义，且绘图不得依赖宿主机字体安装。量化路径标为
 `equivalent GFLOP/s`，INT32 路径标为 `G integer op/s`。
 
-`compare` 只读取当前明确支持的 schema-v6 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
+schema v7 同时包含 structural activation datatype 与上述 execution-context evidence。后者不进入数值格式兼容键，性能比较者
+仍应审查 power/QoS 是否相容，不应把观测不到的上下文当成相同。`compare` 只读取当前
+明确支持的 schema-v7 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
 samples 和有效 validation；device samples 如参与比较，必须两侧存在并与 wall
 一一对应。只有扩展后的 `ComparisonKey` 完全一致时才输出由原始
 样本重新派生的延迟和 operation-rate 差值。bandwidth、decode、未知 schema 或语义

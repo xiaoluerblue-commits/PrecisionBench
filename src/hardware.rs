@@ -7,6 +7,39 @@ pub struct HardwareInfo {
     pub chip_or_cpu: String,
     pub memory_bytes: Option<u64>,
     pub metal: Option<MetalDeviceInfo>,
+    /// Best-effort system state observed when the report is assembled. This is
+    /// distinct from static device properties such as `MetalDeviceInfo::is_low_power`.
+    pub execution_context: SystemExecutionContext,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SystemExecutionContext {
+    pub power_source: EvidenceObservation<String>,
+    pub low_power_mode: EvidenceObservation<bool>,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EvidenceStatus {
+    Observed,
+    Unknown,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct EvidenceObservation<T> {
+    pub status: EvidenceStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<T>,
+    pub source: &'static str,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AccelerateExecutionContext {
+    pub calling_thread_qos: EvidenceObservation<String>,
+    pub calling_thread_relative_priority: EvidenceObservation<i32>,
+    pub internal_thread_count: EvidenceObservation<u32>,
+    pub thread_control: EvidenceObservation<String>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -56,8 +89,175 @@ impl HardwareInfo {
             chip_or_cpu: chip_description(),
             memory_bytes: memory_bytes(),
             metal: metal_device_info(),
+            execution_context: system_execution_context(),
         }
     }
+}
+
+pub fn accelerate_execution_context() -> AccelerateExecutionContext {
+    let (qos, priority) = calling_thread_qos();
+    AccelerateExecutionContext {
+        calling_thread_qos: qos,
+        calling_thread_relative_priority: priority,
+        internal_thread_count: EvidenceObservation {
+            status: EvidenceStatus::Unknown,
+            value: None,
+            source: "public Accelerate API",
+            reason:
+                "no stable public Accelerate API reports the SGEMM internal worker-thread count"
+                    .into(),
+        },
+        thread_control: EvidenceObservation {
+            status: EvidenceStatus::Observed,
+            value: Some("uncontrolled".into()),
+            source: "PrecisionBench Accelerate backend configuration",
+            reason:
+                "the backend does not set a private or undocumented Accelerate thread-count control"
+                    .into(),
+        },
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn system_execution_context() -> SystemExecutionContext {
+    let power_output = command_output("pmset", &["-g", "batt"]);
+    let power_source = power_output
+        .as_deref()
+        .and_then(parse_pmset_power_source)
+        .map_or_else(
+            || EvidenceObservation {
+                status: EvidenceStatus::Unknown,
+                value: None,
+                source: "pmset -g batt",
+                reason: match power_output {
+                    Some(_) => {
+                        "pmset output did not contain a recognized current power source".into()
+                    }
+                    None => "pmset was unavailable or returned a non-success status".into(),
+                },
+            },
+            |value| EvidenceObservation {
+                status: EvidenceStatus::Observed,
+                value: Some(value),
+                source: "pmset -g batt",
+                reason: "parsed the current source from the public pmset command output".into(),
+            },
+        );
+    let settings = command_output("pmset", &["-g"]);
+    let low_power_mode = settings.as_deref().and_then(parse_pmset_low_power_mode).map_or_else(
+        || EvidenceObservation {
+            status: EvidenceStatus::Unknown,
+            value: None,
+            source: "pmset -g",
+            reason: match settings {
+                Some(_) => "pmset output did not contain a recognized lowpowermode value for the active settings".into(),
+                None => "pmset was unavailable or returned a non-success status".into(),
+            },
+        },
+        |value| EvidenceObservation {
+            status: EvidenceStatus::Observed,
+            value: Some(value),
+            source: "pmset -g",
+            reason: "parsed lowpowermode from the currently active public pmset settings".into(),
+        },
+    );
+    SystemExecutionContext {
+        power_source,
+        low_power_mode,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_execution_context() -> SystemExecutionContext {
+    SystemExecutionContext {
+        power_source: EvidenceObservation {
+            status: EvidenceStatus::Unknown,
+            value: None,
+            source: "pmset (macOS only)",
+            reason: "no portable public system power-source query is implemented for this OS"
+                .into(),
+        },
+        low_power_mode: EvidenceObservation {
+            status: EvidenceStatus::Unknown,
+            value: None,
+            source: "pmset (macOS only)",
+            reason: "macOS Low Power Mode is not meaningful/queryable through pmset on this OS"
+                .into(),
+        },
+    }
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn parse_pmset_power_source(output: &str) -> Option<String> {
+    let marker = "Now drawing from '";
+    let rest = output.split_once(marker)?.1;
+    Some(rest.split_once('\'')?.0.trim().to_owned()).filter(|value| !value.is_empty())
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn parse_pmset_low_power_mode(output: &str) -> Option<bool> {
+    output.lines().find_map(|line| {
+        let mut fields = line.split_whitespace();
+        (fields.next()? == "lowpowermode").then(|| match fields.next()? {
+            "0" => Some(false),
+            "1" => Some(true),
+            _ => None,
+        })?
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn calling_thread_qos() -> (EvidenceObservation<String>, EvidenceObservation<i32>) {
+    use std::ffi::{c_int, c_uint, c_void};
+    unsafe extern "C" {
+        fn pthread_self() -> *mut c_void;
+        fn pthread_get_qos_class_np(thread: *mut c_void, relative_priority: *mut c_int) -> c_uint;
+    }
+    let mut relative_priority = 0;
+    // SAFETY: pthread_self returns the calling thread and the out pointer is valid.
+    let class = unsafe { pthread_get_qos_class_np(pthread_self(), &mut relative_priority) };
+    let name = match class {
+        0x21 => "user-interactive",
+        0x19 => "user-initiated",
+        0x15 => "default",
+        0x11 => "utility",
+        0x09 => "background",
+        0x00 => "unspecified",
+        _ => "unknown-numeric-class",
+    };
+    (
+        EvidenceObservation {
+            status: EvidenceStatus::Observed,
+            value: Some(format!("{name} (0x{class:02x})")),
+            source: "pthread_get_qos_class_np(pthread_self())",
+            reason: "observed QoS of the calling benchmark thread; this does not reveal Accelerate worker QoS".into(),
+        },
+        EvidenceObservation {
+            status: EvidenceStatus::Observed,
+            value: Some(relative_priority),
+            source: "pthread_get_qos_class_np(pthread_self())",
+            reason: "relative priority returned for the calling benchmark thread".into(),
+        },
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn calling_thread_qos() -> (EvidenceObservation<String>, EvidenceObservation<i32>) {
+    let reason = "pthread QoS classes queried by the Accelerate backend are macOS-specific";
+    (
+        EvidenceObservation {
+            status: EvidenceStatus::Unknown,
+            value: None,
+            source: "pthread_get_qos_class_np (macOS only)",
+            reason: reason.into(),
+        },
+        EvidenceObservation {
+            status: EvidenceStatus::Unknown,
+            value: None,
+            source: "pthread_get_qos_class_np (macOS only)",
+            reason: reason.into(),
+        },
+    )
 }
 
 impl fmt::Display for HardwareInfo {
@@ -96,9 +296,22 @@ impl fmt::Display for HardwareInfo {
         }
         write!(
             formatter,
+            "\nPower source: {}\nLow Power Mode: {}",
+            observation_display(&self.execution_context.power_source),
+            observation_display(&self.execution_context.low_power_mode)
+        )?;
+        write!(
+            formatter,
             "\nGPU cores: unknown (not guessed)\nAdvertised bandwidth: unknown (not guessed)"
         )
     }
+}
+
+fn observation_display<T: fmt::Display>(observation: &EvidenceObservation<T>) -> String {
+    observation.value.as_ref().map_or_else(
+        || format!("unknown ({})", observation.reason),
+        |value| format!("{value} (source: {})", observation.source),
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -259,4 +472,50 @@ fn probe_bf16(device: &metal::DeviceRef) -> Bf16Capability {
 #[cfg(not(target_os = "macos"))]
 fn metal_device_info() -> Option<MetalDeviceInfo> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_public_pmset_outputs_without_guessing() {
+        assert_eq!(
+            parse_pmset_power_source("Now drawing from 'AC Power'\n -InternalBattery"),
+            Some("AC Power".into())
+        );
+        assert_eq!(
+            parse_pmset_power_source("Now drawing from 'Battery Power'"),
+            Some("Battery Power".into())
+        );
+        assert_eq!(parse_pmset_power_source("no recognizable source"), None);
+        assert_eq!(
+            parse_pmset_low_power_mode(" lowpowermode 0\n standby 1"),
+            Some(false)
+        );
+        assert_eq!(parse_pmset_low_power_mode("lowpowermode 1"), Some(true));
+        assert_eq!(parse_pmset_low_power_mode("lowpowermode 7"), None);
+        assert_eq!(parse_pmset_low_power_mode("standby 1"), None);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn non_macos_context_is_explicitly_unknown() {
+        let context = HardwareInfo::detect().execution_context;
+        assert!(matches!(
+            context.power_source.status,
+            EvidenceStatus::Unknown
+        ));
+        assert!(context.power_source.value.is_none());
+        assert!(context.power_source.source.contains("macOS only"));
+        let accelerate = accelerate_execution_context();
+        assert!(matches!(
+            accelerate.internal_thread_count.status,
+            EvidenceStatus::Unknown
+        ));
+        assert_eq!(
+            accelerate.thread_control.value.as_deref(),
+            Some("uncontrolled")
+        );
+    }
 }
