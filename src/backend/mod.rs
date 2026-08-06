@@ -11,6 +11,8 @@ pub(crate) mod metal_bandwidth;
 #[cfg(target_os = "macos")]
 mod metal_iq2_xxs;
 #[cfg(target_os = "macos")]
+mod metal_iq3_xxs;
+#[cfg(target_os = "macos")]
 mod metal_mxfp4;
 #[cfg(target_os = "macos")]
 mod metal_w4a16;
@@ -83,8 +85,22 @@ pub fn create_backend(
         BackendKind::MetalW8a8 => create_metal_w8a8_backend(shape, seed),
         BackendKind::MetalMxfp4 => create_metal_mxfp4_backend(shape, seed),
         BackendKind::MetalIq2Xxs => create_metal_iq2_xxs_backend(shape, seed),
+        BackendKind::MetalIq3Xxs => create_metal_iq3_xxs_backend(shape, seed),
         BackendKind::Mlx => create_mlx_backend(shape, seed),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_iq3_xxs_backend(shape: GemmShape, seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(metal_iq3_xxs::MetalIq3Xxs::new(shape, seed)?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_iq3_xxs_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::MetalIq3Xxs,
+        reason: "Metal GGML IQ3_XXS decode-compute is only available on macOS",
+    })
 }
 
 #[cfg(target_os = "macos")]

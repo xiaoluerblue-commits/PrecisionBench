@@ -289,6 +289,8 @@ pub enum BackendKind {
     MetalMxfp4,
     /// Pinned GGML IQ2_XXS decode + FP16 activation + FP32 accumulation.
     MetalIq2Xxs,
+    /// Pinned GGML IQ3_XXS decode + FP16 activation + FP32 accumulation.
+    MetalIq3Xxs,
     /// Optional MLX framework reference (currently unavailable; see ADR 0001).
     Mlx,
 }
