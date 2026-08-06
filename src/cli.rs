@@ -163,6 +163,8 @@ pub enum BackendKind {
     CpuReference,
     /// Apple's Accelerate framework using CBLAS SGEMM.
     Accelerate,
+    /// Apple's MPSMatrixMultiplication FP32 system-library GPU path.
+    Mps,
     /// Auditable custom Metal FP32 compute kernel (macOS only).
     Metal,
     /// Auditable custom Metal GEMM with FP16 operands and FP32 accumulation.

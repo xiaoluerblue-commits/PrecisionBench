@@ -530,6 +530,7 @@ dependencies = [
  "foreign-types",
  "half",
  "metal",
+ "objc",
  "plotters",
  "serde",
  "serde_json",
