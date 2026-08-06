@@ -16,6 +16,20 @@ The logical work count is `2*M*N*K` integer multiply/add operations and is
 reported as generic giga-operations per second. It is not FLOP/s, does not
 claim a native packed-dot instruction, and is not advertised hardware TOPS.
 
+## W8A16 storage-decode reference
+
+W8A16 is a distinct software decode-compute contract, not W8A8 and not evidence
+of native INT8 arithmetic. Weights are row-major signed two's-complement INT8,
+activations are row-major IEEE FP16, and zero point is 0. Each output column and
+each consecutive K-axis group shares one FP32 scale. Scale storage is
+`scale[column * ceil(K/group_size) + k/group_size]`; a final partial group follows
+the same rule. Quantization uses `scale=max(abs(group))/127`, Rust `f32::round`
+(ties away from zero), and clamps to `[-127,127]`. An all-zero group uses scale 1.
+
+The CPU reference converts the scaled INT8 weight and FP16 activation to FP32,
+multiplies in FP32, and accumulates in FP32. Its label must be software
+decode-compute, never native INT8 TOPS.
+
 ## MXFP4
 
 The CPU reference follows **OCP Microscaling Formats (MX) Specification v1.0**

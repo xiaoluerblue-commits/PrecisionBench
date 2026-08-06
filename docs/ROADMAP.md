@@ -72,6 +72,10 @@ decode-GEMM 已实现（packed nibble + per-column K-group FP32 scale + FP16
 activation + FP32 accumulation），尚待真实 Apple Silicon 验证。该路径明确标记为
 software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待真实 Apple Silicon 验证；W8A8 不声称特定 native dot 指令或硬件 TOPS。
 
+W8A16 CPU storage-decode-compute reference 已精确定义并实现：signed INT8
+row-major weight、per-column K-group FP32 scale、FP16 activation、FP32
+compute/accumulation。它是 correctness/reference API，不宣称 native INT8。
+
 ## Phase 4 — 标准化低比特格式
 
 - 选择并版本锁定具体 GGUF IQ2/IQ3 layouts；
@@ -85,7 +89,10 @@ software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待�
 
 实现状态：OCP MXFP4 v1.0 fused Metal decode-GEMM 已实现，复用 E2M1/E8M0、
 block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双计时；尚待
-真实 Apple Silicon 验证。decode-only、具体 GGUF IQ layout 和 MLX reference 仍未实现。
+真实 Apple Silicon 验证。CPU decode-only CLI 已覆盖 W4A16 与 OCP MXFP4：
+量化和分配在计时外，解码写入预分配 FP32 输出，采用双停止条件并保存原始样本、
+encoded/metadata/output 字节语义及逐值 validation。具体 GGUF IQ layout 和 MLX
+reference 仍未实现。
 
 ## 近期开发批次
 

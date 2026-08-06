@@ -117,13 +117,31 @@ impl MxFp4Tensor {
     }
 
     pub fn decode(&self) -> Vec<f32> {
-        self.element_codes()
-            .into_iter()
-            .enumerate()
-            .map(|(index, code)| {
-                decode_e2m1(code) * decode_e8m0(self.e8m0_scales[index / BLOCK_SIZE])
-            })
-            .collect()
+        let mut output = vec![0.0; self.logical_len];
+        self.decode_into(&mut output)
+            .expect("allocated exact output");
+        output
+    }
+
+    /// Decode into caller-owned storage so benchmark timing excludes allocation.
+    pub fn decode_into(&self, output: &mut [f32]) -> Result<(), QuantizationError> {
+        if output.len() != self.logical_len {
+            return Err(QuantizationError::Length {
+                name: "decoded output",
+                actual: output.len(),
+                expected: self.logical_len,
+            });
+        }
+        for (index, value) in output.iter_mut().enumerate() {
+            let byte = self.packed_elements[index / 2];
+            let code = if index.is_multiple_of(2) {
+                byte & 0x0f
+            } else {
+                byte >> 4
+            };
+            *value = decode_e2m1(code) * decode_e8m0(self.e8m0_scales[index / BLOCK_SIZE]);
+        }
+        Ok(())
     }
 }
 

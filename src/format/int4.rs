@@ -133,19 +133,31 @@ impl W4A16Weights {
     }
 
     pub fn dequantize(&self) -> Vec<f32> {
+        let mut output = vec![0.0; self.k * self.n];
+        self.decode_into(&mut output)
+            .expect("allocated exact output");
+        output
+    }
+
+    /// Decode into caller-owned storage so benchmark timing excludes allocation.
+    pub fn decode_into(&self, output: &mut [f32]) -> Result<(), QuantizationError> {
+        require_len("decoded output", output.len(), self.k * self.n)?;
         let groups = self.k.div_ceil(self.config.group_size);
-        let quantized = self.unpack();
-        let mut output = Vec::with_capacity(quantized.len());
         for inner in 0..self.k {
             let group = inner / self.config.group_size;
             for column in 0..self.n {
-                output.push(
-                    f32::from(quantized[inner * self.n + column])
-                        * self.scales[column * groups + group],
-                );
+                let logical = inner * self.n + column;
+                let byte = self.packed[logical / 2];
+                let nibble = if logical.is_multiple_of(2) {
+                    byte
+                } else {
+                    byte >> 4
+                } & 0x0f;
+                let signed = (nibble as i8) << 4 >> 4;
+                output[logical] = f32::from(signed) * self.scales[column * groups + group];
             }
         }
-        output
+        Ok(())
     }
 
     /// Decode one logical weight without materializing a dequantized matrix.

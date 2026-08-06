@@ -17,8 +17,44 @@ pub enum Command {
     Gemm(GemmArgs),
     /// Measure explicit streaming CPU memory traffic (not hardware-counter DRAM traffic).
     Bandwidth(BandwidthArgs),
+    /// Measure CPU unpack/dequantization separately from GEMM.
+    Decode(DecodeArgs),
     /// Run a reproducible, rotated multi-backend/workload experiment.
     Suite(SuiteArgs),
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct DecodeArgs {
+    /// Packed storage format to decode into FP32 values.
+    #[arg(long, value_enum)]
+    pub format: DecodeFormat,
+    /// Number of logical scalar weights (metadata bytes are reported separately).
+    #[arg(long, default_value_t = 16_777_216, value_parser = positive_usize)]
+    pub elements: usize,
+    /// K-axis weights sharing one scale. Used by W4A16.
+    #[arg(long, default_value_t = 32, value_parser = positive_usize)]
+    pub group_size: usize,
+    #[arg(long = "min-runs", alias = "runs", default_value_t = 20, value_parser = positive_usize)]
+    pub min_runs: usize,
+    #[arg(long, default_value_t = 1.0, value_parser = non_negative_f64)]
+    pub min_duration: f64,
+    #[arg(long, default_value_t = 1000, value_parser = positive_usize)]
+    pub max_runs: usize,
+    #[arg(long, default_value_t = 3)]
+    pub warmup: usize,
+    #[arg(long, default_value_t = 0x5eed_u64)]
+    pub seed: u64,
+    #[arg(long)]
+    pub export_json: Option<PathBuf>,
+    #[arg(long)]
+    pub export_csv: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DecodeFormat {
+    W4a16,
+    Mxfp4,
 }
 
 #[derive(Clone, Debug, Args)]

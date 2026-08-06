@@ -2,6 +2,7 @@ mod backend;
 mod bandwidth;
 mod benchmark;
 mod cli;
+mod decode;
 mod error;
 pub mod format;
 mod hardware;
@@ -33,6 +34,7 @@ fn run() -> Result<()> {
         }
         Command::Gemm(args) => benchmark::run_gemm(args),
         Command::Bandwidth(args) => bandwidth::run(args),
+        Command::Decode(args) => decode::run(args),
         Command::Suite(args) => suite::run(args),
     }
 }

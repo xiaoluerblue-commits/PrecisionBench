@@ -30,6 +30,18 @@ baseline. It reports synchronized command-buffer wall time and, when available,
 device time separately. This label does not claim a native instruction path or
 hardware peak throughput.
 
+独立测量 CPU 解包/反量化（不会与 GEMM 吞吐混排）：
+
+```bash
+cargo run --release -- decode --format w4a16 --elements 16777216 \
+  --group-size 32 --min-runs 20 --min-duration 1 --export-json decode.json
+cargo run --release -- decode --format mxfp4 --elements 16777216
+```
+
+`decode` 只计时从已编码存储写入预分配 FP32 输出；量化、分配和验证不在样本内。
+报告分别保存逻辑元素数、packed element bytes、scale metadata bytes 和 FP32 输出
+bytes，并以 Gelement/s 表示解码速率，不称为 GEMM FLOP/s、TOPS 或物理 DRAM 带宽。
+
 macOS 上可运行融合 W4A16 研究 kernel（需要真实 Metal 设备）：
 
 ```bash
@@ -145,6 +157,8 @@ cargo run --release -- bandwidth --backend metal --operation copy \
 | GGUF IQ GPU kernel | 规范锁定前不实现 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming copy | 已实现（需在 macOS 实机验证；read/write 规划中） |
+| CPU W4A16 / OCP MXFP4 decode-only | 已实现 |
+| CPU W8A16 storage-decode-compute reference | 已实现（性能 CLI 待接入） |
 
 ## 可复现性
 
