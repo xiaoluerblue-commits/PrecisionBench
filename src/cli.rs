@@ -12,7 +12,7 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Print facts that can be detected without guessing SKU specifications.
-    Info,
+    Info(InfoArgs),
     /// Run a dense matrix multiplication benchmark.
     Gemm(GemmArgs),
     /// Measure explicit streaming CPU memory traffic (not hardware-counter DRAM traffic).
@@ -55,6 +55,13 @@ pub struct DecodeArgs {
 pub enum DecodeFormat {
     W4a16,
     Mxfp4,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct InfoArgs {
+    /// Emit the detected facts and structured capability observations as JSON.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Clone, Debug, Args)]

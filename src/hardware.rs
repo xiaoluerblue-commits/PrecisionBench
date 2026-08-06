@@ -20,6 +20,32 @@ pub struct MetalDeviceInfo {
     pub max_threads_per_threadgroup: [u64; 3],
     pub recommended_max_working_set_bytes: u64,
     pub supported_families: Vec<&'static str>,
+    pub bf16: Bf16Capability,
+}
+
+/// Runtime observations about BF16. These observations deliberately do not
+/// infer an instruction path from a device name or GPU family.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Bf16Capability {
+    pub shader_type: CapabilityObservation,
+    pub native_matrix_arithmetic: CapabilityObservation,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct CapabilityObservation {
+    pub status: CapabilityStatus,
+    pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum CapabilityStatus {
+    Supported,
+    Unsupported,
+    Unknown,
 }
 
 impl HardwareInfo {
@@ -56,6 +82,14 @@ impl fmt::Display for HardwareInfo {
                 metal.max_threads_per_threadgroup[1],
                 metal.max_threads_per_threadgroup[2],
                 metal.max_threadgroup_memory_bytes / 1024
+            )?;
+            write!(
+                formatter,
+                "\nBF16 shader type: {:?} ({})\nBF16 native matrix arithmetic: {:?} ({})",
+                metal.bf16.shader_type.status,
+                metal.bf16.shader_type.reason,
+                metal.bf16.native_matrix_arithmetic.status,
+                metal.bf16.native_matrix_arithmetic.reason
             )?;
         } else {
             write!(formatter, "\nMetal device: unavailable")?;
@@ -162,7 +196,64 @@ fn metal_device_info() -> Option<MetalDeviceInfo> {
             .into_iter()
             .filter_map(|(family, name)| device.supports_family(family).then_some(name))
             .collect(),
+        bf16: probe_bf16(&device),
     })
+}
+
+#[cfg(target_os = "macos")]
+fn probe_bf16(device: &metal::DeviceRef) -> Bf16Capability {
+    use metal::{CompileOptions, MTLLanguageVersion};
+
+    // A successful compile and pipeline creation proves only that this device,
+    // OS and compiler accept bfloat operands. It does not reveal whether the
+    // generated scalar operations or a library GEMM use native matrix units.
+    const SOURCE: &str = r#"
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void precision_bench_bfloat_probe(
+            device bfloat *output [[buffer(0)]],
+            uint index [[thread_position_in_grid]]) {
+            output[index] = bfloat(float(index) + 1.0f);
+        }
+    "#;
+    let options = CompileOptions::new();
+    options.set_language_version(MTLLanguageVersion::V3_1);
+    let shader_type = match device.new_library_with_source(SOURCE, &options) {
+        Ok(library) => match library.get_function("precision_bench_bfloat_probe", None) {
+            Ok(function) => match device.new_compute_pipeline_state_with_function(&function) {
+                Ok(_) => CapabilityObservation {
+                    status: CapabilityStatus::Supported,
+                    reason: "MSL 3.1 bfloat shader compiled and a compute pipeline was created for the current device".into(),
+                    evidence: Some("runtime-source-compile-and-pipeline-creation".into()),
+                },
+                Err(error) => CapabilityObservation {
+                    status: CapabilityStatus::Unsupported,
+                    reason: format!("bfloat shader compiled, but pipeline creation failed: {error}"),
+                    evidence: Some("runtime-pipeline-creation".into()),
+                },
+            },
+            Err(error) => CapabilityObservation {
+                status: CapabilityStatus::Unsupported,
+                reason: format!("bfloat shader compiled, but probe function lookup failed: {error}"),
+                evidence: Some("runtime-function-lookup".into()),
+            },
+        },
+        Err(error) => CapabilityObservation {
+            status: CapabilityStatus::Unsupported,
+            reason: format!("MSL 3.1 bfloat probe compilation failed: {error}"),
+            evidence: Some("runtime-source-compilation".into()),
+        },
+    };
+    Bf16Capability {
+        shader_type,
+        native_matrix_arithmetic: CapabilityObservation {
+            status: CapabilityStatus::Unknown,
+            reason:
+                "shader type acceptance does not demonstrate a native BF16 matrix instruction path"
+                    .into(),
+            evidence: None,
+        },
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -28,8 +28,13 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Info => {
-            println!("{}", hardware::HardwareInfo::detect());
+        Command::Info(args) => {
+            let hardware = hardware::HardwareInfo::detect();
+            if args.json {
+                println!("{}", serde_json::to_string_pretty(&hardware)?);
+            } else {
+                println!("{hardware}");
+            }
             Ok(())
         }
         Command::Gemm(args) => benchmark::run_gemm(args),
