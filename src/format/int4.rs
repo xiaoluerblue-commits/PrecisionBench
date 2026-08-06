@@ -148,6 +148,23 @@ impl W4A16Weights {
         output
     }
 
+    /// Decode one logical weight without materializing a dequantized matrix.
+    pub fn dequantized_at(&self, inner: usize, column: usize) -> Option<f32> {
+        if inner >= self.k || column >= self.n {
+            return None;
+        }
+        let logical = inner * self.n + column;
+        let byte = self.packed[logical / 2];
+        let nibble = if logical.is_multiple_of(2) {
+            byte
+        } else {
+            byte >> 4
+        } & 0x0f;
+        let signed = (nibble as i8) << 4 >> 4;
+        let groups = self.k.div_ceil(self.config.group_size);
+        Some(f32::from(signed) * self.scales[column * groups + inner / self.config.group_size])
+    }
+
     /// Reference W4A16 decode-GEMM with FP32 accumulation.
     pub fn gemm(&self, activations: &[f16], m: usize) -> Result<Vec<f32>, QuantizationError> {
         require_len("activations", activations.len(), elements(m, self.k)?)?;

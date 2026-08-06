@@ -2,7 +2,7 @@
 
 PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
 
-项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32 GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；MPS 和低比特 fused kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
+项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32 GEMM 和融合 W4A16 decode-GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；其他低比特 kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
 
 ## 快速开始
 
@@ -24,6 +24,17 @@ cargo run --release -- gemm \
   --export-json report.json \
   --export-csv samples.csv
 ```
+
+macOS 上可运行融合 W4A16 研究 kernel（需要真实 Metal 设备）：
+
+```bash
+cargo run --release -- gemm \
+  --backend metal-w4a16 --m 256 --n 256 --k 257 --group-size 32
+```
+
+它直接从 packed signed INT4 权重和 per-column K-group FP32 scales 解码，
+与 FP16 activation 相乘并以 FP32 累加；报告的是 algorithmic/equivalent
+decode-compute throughput，不是原生 INT4 TOPS。量化与 buffer 上传均在计时区外。
 
 运行可移植的 CPU streaming reference，并导出逐轮吞吐图：
 
@@ -72,7 +83,8 @@ wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal �
 | 自定义 Metal FP32（运行时 shader） | 已实现（需在 macOS 实机验证） |
 | MPS、Metal FP16 | 规划中 |
 | FP16/BF16/INT8 | 规划中 |
-| W4A16、GGUF IQ、MXFP4-like | 研究阶段 |
+| 融合 Metal W4A16 decode-GEMM | 已实现（需在 macOS 实机验证） |
+| GGUF IQ、MXFP4-like GPU kernel | 研究阶段 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming bandwidth | 规划中（依赖 Metal runtime） |
 

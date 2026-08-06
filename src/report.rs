@@ -8,7 +8,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{
-    backend::{BackendDescriptor, GemmShape, Validation},
+    backend::{BackendDescriptor, GemmShape, QuantizationDescriptor, Validation},
     benchmark::statistics::Statistics,
     cli::BackendKind,
     error::Result,
@@ -78,6 +78,8 @@ pub struct BackendReport {
     pub accumulator_datatype: &'static str,
     pub execution_mode: &'static str,
     pub timing_scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantization: Option<QuantizationDescriptor>,
 }
 
 impl BenchmarkReport {
@@ -94,6 +96,7 @@ impl BenchmarkReport {
         seed: u64,
         requested_backend: BackendKind,
         backend: BackendDescriptor,
+        quantization: Option<QuantizationDescriptor>,
         operations: u128,
         median_gflops: f64,
         samples_ms: Vec<f64>,
@@ -131,6 +134,7 @@ impl BenchmarkReport {
                 accumulator_datatype: backend.accumulator_datatype,
                 execution_mode: backend.execution_mode,
                 timing_scope: backend.timing_scope,
+                quantization,
             },
             statistics,
             device_statistics,
@@ -175,6 +179,19 @@ impl BenchmarkReport {
             "Achieved: {:.3} GFLOP/s (algorithmic)",
             self.workload.median_gflops
         );
+        if let Some(quantization) = &self.backend.quantization {
+            println!(
+                "Quantization: W{} group-size={} scale={} zero-point={} ({})",
+                quantization.weight_bits,
+                quantization.group_size,
+                quantization.scale_datatype,
+                quantization.zero_point,
+                quantization.zero_point_policy
+            );
+            println!(
+                "NOTE: quantized throughput is equivalent algorithmic decode-compute throughput, not native low-bit TOPS."
+            );
+        }
         if let Some(device) = &self.device_statistics {
             println!(
                 "Device/kernel median: {:.3} ms (not wall time)",
@@ -188,9 +205,11 @@ impl BenchmarkReport {
             self.validation.max_relative_error,
             self.validation.rmse
         );
-        println!(
-            "NOTE: cpu-reference is a correctness baseline, not optimized Apple hardware throughput."
-        );
+        if self.backend.name == "cpu-reference" {
+            println!(
+                "NOTE: cpu-reference is a correctness baseline, not optimized Apple hardware throughput."
+            );
+        }
     }
 
     pub fn write_json(&self, path: &Path) -> Result<()> {
@@ -253,6 +272,7 @@ mod tests {
                 execution_mode: "reference",
                 timing_scope: "wall",
             },
+            None,
             2,
             0.002,
             vec![1.0, 2.0],

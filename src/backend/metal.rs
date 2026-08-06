@@ -145,7 +145,10 @@ impl GemmBackend for MetalFp32 {
     }
 }
 
-fn command_buffer_timestamp(buffer: &metal::CommandBufferRef, selector: &std::ffi::CStr) -> f64 {
+pub(super) fn command_buffer_timestamp(
+    buffer: &metal::CommandBufferRef,
+    selector: &std::ffi::CStr,
+) -> f64 {
     type TimestampMessage = unsafe extern "C" fn(*mut c_void, *const c_void) -> f64;
     // metal-rs 0.33 does not expose these readonly MTLCommandBuffer properties. The
     // Objective-C message ABI for a receiver, selector and f64 return is stable here.

@@ -67,6 +67,9 @@ pub struct GemmArgs {
     pub n: usize,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
     pub k: usize,
+    /// K-axis weights per FP32 scale for `metal-w4a16`.
+    #[arg(long, default_value_t = 32, value_parser = positive_usize)]
+    pub group_size: usize,
     /// Minimum recorded samples. `--runs` is retained as an alias.
     #[arg(long = "min-runs", alias = "runs", default_value_t = 20, value_parser = positive_usize)]
     pub min_runs: usize,
@@ -99,6 +102,8 @@ pub enum BackendKind {
     Accelerate,
     /// Auditable custom Metal FP32 compute kernel (macOS only).
     Metal,
+    /// Fused packed signed INT4 weight decode + FP16 activation + FP32 accumulation.
+    MetalW4a16,
 }
 
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {
