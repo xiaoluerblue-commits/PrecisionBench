@@ -30,4 +30,10 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 
 ## Current scope
 
-`cpu-reference` is a deliberately simple FP32 correctness baseline. macOS also has an Accelerate CBLAS SGEMM backend; call it a system-library CPU path, never a direct AMX measurement. Metal/MPS and quantized kernels are not implemented yet.
+`cpu-reference` is a deliberately simple FP32 correctness baseline. macOS also has
+an Accelerate CBLAS SGEMM backend; call it a system-library CPU path, never a direct
+AMX measurement. MPS FP32 and custom Metal FP32, FP16-product/FP32-accumulate,
+BF16-storage/FP32-compute, W8A8/INT32, W4A16, and OCP MXFP4 paths are implemented
+but still require real Apple Silicon validation. CPU decode references cover W4A16,
+OCP MXFP4, and the pinned GGML IQ2_XXS layout. Treat all custom low-bit Metal paths
+as software decode-compute unless independently demonstrated otherwise.

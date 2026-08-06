@@ -192,7 +192,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | 融合 Metal OCP MXFP4 decode-GEMM | 已实现（需在 macOS 实机验证） |
 | MPS FP32 system-library baseline | 已实现（需在 macOS 实机验证） |
 | BF16 storage / FP32 compute | custom Metal conversion path 已实现，需 MSL 3.1 runtime probe，待实机验证 |
-| GGUF IQ GPU kernel | 规范锁定前不实现 |
+| GGML IQ2_XXS GPU kernel | 格式已锁定；fused Metal decode-GEMM 开发中 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |
 | CPU W4A16 / OCP MXFP4 / GGML IQ2_XXS decode-only | 已实现 |
