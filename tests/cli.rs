@@ -124,7 +124,12 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 
 #[test]
 fn decode_exports_raw_samples_and_separate_element_byte_semantics() {
-    for (format, elements) in [("w4a16", "35"), ("mxfp4", "35"), ("iq2-xxs", "768")] {
+    for (format, elements) in [
+        ("w4a16", "35"),
+        ("mxfp4", "35"),
+        ("iq2-xxs", "768"),
+        ("iq3-xxs", "768"),
+    ] {
         let directory = tempfile::tempdir().unwrap();
         let report_path = directory.path().join(format!("{format}.json"));
         let output = binary()
