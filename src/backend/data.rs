@@ -36,23 +36,35 @@ impl GemmData {
         &self.c
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn inputs(&self) -> (&[f32], &[f32]) {
+        (&self.a, &self.b)
+    }
+
     pub fn validate(&self) -> Result<Validation> {
-        let count = self.c.len().min(64);
+        self.validate_output(&self.c)
+    }
+
+    pub fn validate_output(&self, output: &[f32]) -> Result<Validation> {
+        if output.len() != self.c.len() {
+            return Err(Error::Validation("output matrix length mismatch".into()));
+        }
+        let count = output.len().min(64);
         if count == 0 {
             return Err(Error::Validation("output matrix is empty".into()));
         }
-        let stride = self.c.len().div_ceil(count);
+        let stride = output.len().div_ceil(count);
         let mut checked = 0;
         let mut max_abs = 0.0_f64;
         let mut max_rel = 0.0_f64;
         let mut squared_error = 0.0;
-        for index in (0..self.c.len()).step_by(stride).take(count) {
+        for index in (0..output.len()).step_by(stride).take(count) {
             let i = index / self.shape.n;
             let j = index % self.shape.n;
             let expected: f64 = (0..self.shape.k)
                 .map(|p| self.a[i * self.shape.k + p] as f64 * self.b[p * self.shape.n + j] as f64)
                 .sum();
-            let actual = self.c[index] as f64;
+            let actual = output[index] as f64;
             let absolute = (actual - expected).abs();
             let relative = absolute / expected.abs().max(1.0e-12);
             max_abs = max_abs.max(absolute);

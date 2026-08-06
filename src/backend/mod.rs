@@ -3,6 +3,8 @@ mod data;
 
 #[cfg(target_os = "macos")]
 mod accelerate;
+#[cfg(target_os = "macos")]
+mod metal;
 
 pub use cpu_reference::CpuReference;
 
@@ -17,7 +19,12 @@ pub struct GemmShape {
 
 pub trait GemmBackend {
     fn descriptor(&self) -> BackendDescriptor;
-    fn run(&mut self) -> &[f32];
+    /// Execute one complete, synchronized operation.
+    fn run(&mut self);
+    /// Device execution time for the most recent run, when supplied by the API.
+    fn device_time_ms(&self) -> Option<f64> {
+        None
+    }
     fn validate(&self) -> Result<Validation>;
 }
 
@@ -30,7 +37,21 @@ pub fn create_backend(
         BackendKind::CpuReference => Ok(Box::new(CpuReference::new(shape, seed)?)),
         BackendKind::Auto => create_auto_backend(shape, seed),
         BackendKind::Accelerate => create_accelerate_backend(shape, seed),
+        BackendKind::Metal => create_metal_backend(shape, seed),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_backend(shape: GemmShape, seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(metal::MetalFp32::new(shape, seed)?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::Metal,
+        reason: "Metal is only available on macOS",
+    })
 }
 
 #[cfg(target_os = "macos")]

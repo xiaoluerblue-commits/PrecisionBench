@@ -42,8 +42,12 @@ pub struct BenchmarkReport {
     pub workload: WorkloadReport,
     pub backend: BackendReport,
     pub statistics: Statistics,
+    pub device_statistics: Option<Statistics>,
     pub validation: Validation,
     pub samples_ms: Vec<f64>,
+    /// Device/kernel samples correspond one-to-one with wall samples, or are empty when
+    /// the API failed to supply a valid timestamp for any run.
+    pub device_samples_ms: Vec<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -93,10 +97,12 @@ impl BenchmarkReport {
         operations: u128,
         median_gflops: f64,
         samples_ms: Vec<f64>,
+        device_samples_ms: Vec<f64>,
         statistics: Statistics,
         validation: Validation,
     ) -> Self {
         let measured_duration_seconds = samples_ms.iter().sum::<f64>() / 1_000.0;
+        let device_statistics = Statistics::from_milliseconds(&device_samples_ms).ok();
         Self {
             metadata,
             hardware,
@@ -127,8 +133,10 @@ impl BenchmarkReport {
                 timing_scope: backend.timing_scope,
             },
             statistics,
+            device_statistics,
             validation,
             samples_ms,
+            device_samples_ms,
         }
     }
 
@@ -167,6 +175,12 @@ impl BenchmarkReport {
             "Achieved: {:.3} GFLOP/s (algorithmic)",
             self.workload.median_gflops
         );
+        if let Some(device) = &self.device_statistics {
+            println!(
+                "Device/kernel median: {:.3} ms (not wall time)",
+                device.median_ms
+            );
+        }
         println!(
             "Validation: passed ({} samples, max abs {:.3e}, max rel {:.3e}, RMSE {:.3e})",
             self.validation.checked_elements,
@@ -188,11 +202,21 @@ impl BenchmarkReport {
 
     pub fn write_csv(&self, path: &Path) -> Result<()> {
         let mut writer = csv::Writer::from_path(path)?;
-        writer.write_record(["run", "latency_ms", "backend", "timing_scope"])?;
+        writer.write_record([
+            "run",
+            "wall_latency_ms",
+            "device_latency_ms",
+            "backend",
+            "timing_scope",
+        ])?;
         for (index, sample) in self.samples_ms.iter().enumerate() {
             writer.write_record([
                 (index + 1).to_string(),
                 format!("{sample:.9}"),
+                self.device_samples_ms
+                    .get(index)
+                    .map(|value| format!("{value:.9}"))
+                    .unwrap_or_default(),
                 self.backend.name.to_owned(),
                 self.backend.timing_scope.to_owned(),
             ])?;
@@ -232,6 +256,7 @@ mod tests {
             2,
             0.002,
             vec![1.0, 2.0],
+            Vec::new(),
             Statistics::from_milliseconds(&[1.0, 2.0]).unwrap(),
             Validation {
                 checked_elements: 1,
@@ -244,7 +269,7 @@ mod tests {
         let path = directory.path().join("samples.csv");
         report.write_csv(&path).unwrap();
         let csv = std::fs::read_to_string(path).unwrap();
-        assert!(csv.contains("1,1.000000000,test,wall"));
-        assert!(csv.contains("2,2.000000000,test,wall"));
+        assert!(csv.contains("1,1.000000000,,test,wall"));
+        assert!(csv.contains("2,2.000000000,,test,wall"));
     }
 }

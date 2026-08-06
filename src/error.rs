@@ -16,8 +16,11 @@ pub enum Error {
     EmptySamples,
     #[error("invalid benchmark configuration: {0}")]
     InvalidConfiguration(String),
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "macos")]
+    #[error("Metal backend failed: {0}")]
+    Metal(String),
     #[error("backend {backend:?} is unsupported: {reason}")]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     UnsupportedBackend {
         backend: crate::cli::BackendKind,
         reason: &'static str,

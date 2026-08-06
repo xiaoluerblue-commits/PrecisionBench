@@ -2,7 +2,7 @@
 
 PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
 
-项目当前处于基础设施阶段。已经提供可运行的 CPU reference GEMM、统计分析、正确性校验、硬件信息以及 JSON/CSV 报告。Metal、MPS/Accelerate 和低比特 fused kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。当前输出不得解释为 Apple GPU 或 AMX 峰值。
+项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32 GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；MPS 和低比特 fused kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
 
 ## 快速开始
 
@@ -39,6 +39,15 @@ cargo run --release -- bandwidth \
 
 macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-reference`。也可以用 `--backend accelerate` 或 `--backend cpu-reference` 显式指定。Accelerate 是 Apple 系统优化库路径，但结果不会被描述成直接 AMX 测量。请使用 release 构建；debug 构建的数字没有比较价值。
 
+macOS 可显式运行自定义 Metal FP32 kernel：
+
+```bash
+cargo run --release -- gemm --backend metal --m 257 --n 259 --k 255 \
+  --min-runs 20 --min-duration 1 --max-runs 1000
+```
+
+wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal 提供有效 command-buffer 时间戳时，报告另存 device/kernel latency。shader 使用运行时编译，pipeline 创建位于正式计时之外。FP16 暂未开放，避免在未完成累加类型和误差验收前把它误报为受支持。
+
 ## 输出语义
 
 - `GFLOP/s` 是按逻辑 GEMM 工作量 `2 × M × N × K` 计算的 achieved throughput。
@@ -47,7 +56,8 @@ macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-referen
 - 未来低比特格式会区分 storage datatype 与 executed datatype。软件解码 FP4 不会被标记成原生 FP4 TOPS。
 - GEMM 的逻辑字节数不会冒充物理 DRAM 带宽；带宽将由独立 workload 测量。
 
-详细测量约定见 [科学设计](docs/DESIGN.md)，开发约束见 [贡献指南](docs/CONTRIBUTING.md)。
+详细测量约定见 [科学设计](docs/DESIGN.md)，Metal 的计时边界和限制见
+[Metal 实现说明](docs/METAL.md)，开发约束见 [贡献指南](docs/CONTRIBUTING.md)。
 
 ## 支持范围
 
@@ -59,7 +69,8 @@ macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-referen
 | 抽样结果正确性校验 | 已实现 |
 | JSON/CSV 导出与 bandwidth PNG 派生图 | 已实现 |
 | Accelerate FP32 SGEMM | 已实现（需在 macOS 验证） |
-| MPS/Metal | 规划中 |
+| 自定义 Metal FP32（运行时 shader） | 已实现（需在 macOS 实机验证） |
+| MPS、Metal FP16 | 规划中 |
 | FP16/BF16/INT8 | 规划中 |
 | W4A16、GGUF IQ、MXFP4-like | 研究阶段 |
 | CPU streaming read/write/copy reference | 已实现 |

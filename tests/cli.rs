@@ -43,6 +43,7 @@ fn fixed_sample_plan_exports_schema_v3_report() {
         "minimum-runs-and-duration-satisfied"
     );
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
+    assert!(report["device_samples_ms"].as_array().unwrap().is_empty());
 }
 
 #[test]
@@ -121,6 +122,25 @@ fn explicit_accelerate_is_reported_as_unsupported_off_macos() {
             "gemm",
             "--backend",
             "accelerate",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn explicit_metal_is_reported_as_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "metal",
             "--min-runs",
             "1",
             "--min-duration",
