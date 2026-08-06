@@ -17,6 +17,20 @@ cargo run --release -- gemm --backend auto --m 256 --n 256 --k 256 \
   --min-runs 20 --min-duration 1 --max-runs 1000 --warmup 3
 ```
 
+最小的跨平台 end-to-end 场景与 kernel-only GEMM 分开运行：
+
+```bash
+cargo run --release -- end-to-end --backend cpu-reference \
+  --m 256 --n 256 --k 256 --min-runs 20 --min-duration 1 \
+  --export-json end-to-end.json --export-csv end-to-end.csv
+```
+
+每个样本从全新 FP32 A/B/C 分配开始，包含确定性输入生成、同步 CPU reference
+GEMM 和输出消费；deallocation 与计时后的 FP64 抽样 validation 不包含在内。CPU
+路径不存在 host-to-device transfer，报告会显式标记为 not applicable。该命令输出的
+是完整范围的 effective operation rate，不是 kernel throughput，也不会与 `gemm`
+结果混排或被 `compare` 当成 kernel GEMM。
+
 导出机器可读报告：
 
 ```bash
@@ -197,6 +211,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |
 | CPU W4A16 / OCP MXFP4 / GGML IQ2_XXS decode-only | 已实现 |
 | CPU W8A16 storage-decode-compute reference | 已实现（性能 CLI 待接入） |
+| 跨平台 CPU allocation-to-result end-to-end GEMM | 已实现 |
 
 ## 可复现性
 

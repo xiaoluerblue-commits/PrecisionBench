@@ -1,5 +1,5 @@
 mod cpu_reference;
-mod data;
+pub(crate) mod data;
 
 #[cfg(target_os = "macos")]
 mod accelerate;
