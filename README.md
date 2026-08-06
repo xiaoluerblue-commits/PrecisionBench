@@ -52,6 +52,18 @@ cargo run --release -- gemm --backend metal-w8a8 \
 `2*M*N*K` logical integer operations 和 GOP/s，不把它称为 FLOP/s、特定
 native dot 指令或标称硬件 TOPS。
 
+OCP MXFP4 的融合软件解码路径使用同样的计时边界：
+
+```bash
+cargo run --release -- gemm \
+  --backend metal-mxfp4 --m 256 --n 256 --k 257
+```
+
+该路径严格使用 E2M1 元素、E8M0 scale、连续 block32 和 low-nibble-first
+packing。权重在使用点解码，与 FP16 activation 相乘并以 FP32 累加，不分配完整
+反量化权重矩阵。结果是 algorithmic/equivalent decode-compute throughput，绝不表示
+Apple GPU 具有原生 FP4 或 NVFP4 算术能力。
+
 运行可移植的 CPU streaming reference，并导出逐轮吞吐图：
 
 ```bash
@@ -127,8 +139,10 @@ cargo run --release -- bandwidth --backend metal --operation copy \
 | 自定义 Metal FP16/FP32 accumulator | 已实现（需在 macOS 实机验证） |
 | 融合 Metal W4A16 decode-GEMM | 已实现（需在 macOS 实机验证） |
 | Metal W8A8/INT32 exact GEMM | 已实现（需在 macOS 实机验证） |
-| MPS、BF16 | 规划中 |
-| GGUF IQ、MXFP4-like GPU kernel | 研究阶段 |
+| 融合 Metal OCP MXFP4 decode-GEMM | 已实现（需在 macOS 实机验证） |
+| MPS FP32 system-library baseline | 已实现（需在 macOS 实机验证） |
+| BF16 | 规划中 |
+| GGUF IQ GPU kernel | 规范锁定前不实现 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming copy | 已实现（需在 macOS 实机验证；read/write 规划中） |
 

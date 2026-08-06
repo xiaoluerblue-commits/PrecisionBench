@@ -173,6 +173,8 @@ pub enum BackendKind {
     MetalW4a16,
     /// Signed INT8 operands, scalar integer multiply and exact INT32 accumulation.
     MetalW8a8,
+    /// OCP MXFP4 packed weight decode + FP16 activation + FP32 accumulation.
+    MetalMxfp4,
 }
 
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {

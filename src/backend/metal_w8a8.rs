@@ -140,6 +140,8 @@ impl GemmBackend for MetalW8A8I32 {
     fn quantization(&self) -> Option<QuantizationDescriptor> {
         Some(QuantizationDescriptor {
             scheme: "W8A8 signed symmetric integer",
+            specification: Some("PrecisionBench exact signed W8A8 reference"),
+            element_encoding: Some("signed two's-complement INT8"),
             weight_bits: 8,
             activation_bits: 8,
             group_axis: "none",

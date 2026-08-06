@@ -39,3 +39,20 @@ Known limitations:
 - Command-buffer timestamps cover the command buffer's GPU interval, not CPU submission or wait.
 - A command buffer whose final status is not `Completed` fails the benchmark; failed work is never
   retained as a latency sample.
+
+## OCP MXFP4 decode-compute
+
+`custom-metal-ocp-mxfp4-fused` consumes the canonical `MxFp4Tensor` layout defined in
+`FORMAT_SPECIFICATIONS.md`: E2M1 elements packed low nibble first, one E8M0 scale for each
+consecutive row-major block of 32 KxN weight elements. Partial final blocks and odd M/N/K are
+supported. The shader decodes each weight at point of use, multiplies it with an FP16 activation
+converted to FP32, and accumulates in FP32. It never materializes a full dequantized weight matrix.
+
+Quantization, buffer allocation/upload, shader compilation, and pipeline creation are outside the
+timed region. Synchronized wall time and optional command-buffer device time follow the protocol
+above. Validation uses the CPU `MxFp4Tensor::decode()` result as its oracle; the macOS-only test uses
+M=7, N=9, K=35, covering odd packing and a partial block32.
+
+This is software decode-compute and its `2*M*N*K/time` result is algorithmic/equivalent throughput.
+It is not evidence of native Apple FP4, MXFP4, or NVIDIA NVFP4 arithmetic. Real Apple Silicon
+acceptance is still outstanding.

@@ -154,6 +154,8 @@ impl GemmBackend for MetalW4A16 {
     fn quantization(&self) -> Option<QuantizationDescriptor> {
         Some(QuantizationDescriptor {
             scheme: "W4A16 group-wise signed symmetric",
+            specification: Some("PrecisionBench signed-symmetric group-wise INT4"),
+            element_encoding: Some("signed two's-complement nibble, low nibble first"),
             weight_bits: 4,
             activation_bits: 16,
             group_axis: "K, independently per output column",

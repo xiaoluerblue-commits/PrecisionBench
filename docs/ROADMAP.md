@@ -83,6 +83,10 @@ software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待�
 
 依赖：Phase 3 的 pack/decode/fused kernel 测试框架。IQ 格式在选定并锁定规范版本前不进入代码。
 
+实现状态：OCP MXFP4 v1.0 fused Metal decode-GEMM 已实现，复用 E2M1/E8M0、
+block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双计时；尚待
+真实 Apple Silicon 验证。decode-only、具体 GGUF IQ layout 和 MLX reference 仍未实现。
+
 ## 近期开发批次
 
 1. **Metal runtime 与 capability（探测已完成）**：设备、family、threadgroup/working-set limits 已进入报告；下一步是 shader 构建与 command buffer 双计时；

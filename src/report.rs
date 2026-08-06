@@ -162,6 +162,8 @@ impl BenchmarkReport {
                 median_giga_operations_per_second,
                 algorithmic_operation_semantics: if backend.accumulator_datatype == "INT32" {
                     "2*M*N*K logical scalar integer multiply/add operations"
+                } else if quantization.is_some() {
+                    "2*M*N*K equivalent floating operations for decode-compute; not native low-bit arithmetic"
                 } else {
                     "2*M*N*K logical floating-point operations"
                 },
