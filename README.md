@@ -11,6 +11,8 @@ PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基�
 ```bash
 cargo build --release
 cargo run --release -- info
+# 机器可读输出（包含分层 BF16 capability 及证据/原因）
+cargo run --release -- info --json
 cargo run --release -- gemm --backend auto --m 256 --n 256 --k 256 \
   --min-runs 20 --min-duration 1 --max-runs 1000 --warmup 3
 ```

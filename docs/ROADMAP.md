@@ -37,6 +37,11 @@
 - synchronized wall time 与 command-buffer device time（已实现，待实机确认时间戳能力）；
 - capability probing 和非整 tile 尺寸验证。
 
+BF16 当前只完成分层能力探测：运行时尝试编译 MSL 3.1 `bfloat` shader 并为当前
+设备创建 pipeline，结构化保存成功或编译诊断；原生 BF16 矩阵算术仍明确为
+`unknown`。详见 [ADR 0002](adr/0002-bf16-capability-evidence.md)。在具备
+BF16-rounded CPU oracle、奇数尺寸验证和双计时的 GEMM 前，不产生 BF16 性能结果。
+
 完成条件：对 CPU reference 通过误差测试；公开记录 SDK/API；不同计时范围不能混排。
 
 ## Phase 2A — 实验控制（已实现）

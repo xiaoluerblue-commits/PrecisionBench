@@ -5,6 +5,28 @@ fn binary() -> Command {
 }
 
 #[test]
+fn info_json_exposes_structured_capabilities() {
+    let output = binary().args(["info", "--json"]).output().unwrap();
+    assert_success(&output.status, &output.stderr);
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(info["operating_system"].is_string());
+    #[cfg(not(target_os = "macos"))]
+    assert!(info["metal"].is_null());
+    #[cfg(target_os = "macos")]
+    {
+        let shader_status = info["metal"]["bf16"]["shader_type"]["status"]
+            .as_str()
+            .unwrap();
+        assert!(matches!(shader_status, "supported" | "unsupported"));
+        assert!(info["metal"]["bf16"]["shader_type"]["reason"].is_string());
+        assert_eq!(
+            info["metal"]["bf16"]["native_matrix_arithmetic"]["status"],
+            "unknown"
+        );
+    }
+}
+
+#[test]
 fn fixed_sample_plan_exports_schema_v4_report() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("report.json");
