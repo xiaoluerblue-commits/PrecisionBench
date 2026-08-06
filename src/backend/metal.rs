@@ -48,15 +48,20 @@ struct MetalGemm {
 
 impl MetalGemm {
     fn new(shape: GemmShape, seed: u64, precision: Precision) -> Result<Self> {
-        let dimensions = GemmDimensions {
-            m: shape.m.try_into().map_err(|_| dimension_error())?,
-            n: shape.n.try_into().map_err(|_| dimension_error())?,
-            k: shape.k.try_into().map_err(|_| dimension_error())?,
-        };
         let data = match precision {
             Precision::Fp32 => GemmData::new(shape, seed)?,
             Precision::Fp16Fp32Accumulate => GemmData::new_fp16_rounded(shape, seed)?,
             Precision::Bf16StorageFp32Compute => GemmData::new_bf16_rounded(shape, seed)?,
+        };
+        Self::new_with_data(data, precision)
+    }
+
+    fn new_with_data(data: GemmData, precision: Precision) -> Result<Self> {
+        let shape = data.shape();
+        let dimensions = GemmDimensions {
+            m: shape.m.try_into().map_err(|_| dimension_error())?,
+            n: shape.n.try_into().map_err(|_| dimension_error())?,
+            k: shape.k.try_into().map_err(|_| dimension_error())?,
         };
         let device = Device::system_default()
             .ok_or_else(|| Error::Metal("no system-default Metal device".into()))?;
@@ -389,6 +394,7 @@ fn dimension_error() -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::data::validate_special_output;
 
     #[test]
     fn fp32_validates_odd_non_tile_aligned_shape() {
@@ -409,5 +415,82 @@ mod tests {
         let mut backend = MetalBf16Fp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
         backend.run().unwrap();
         assert!(backend.validate().unwrap().max_relative_error <= 2.0e-3);
+    }
+
+    fn special_data(precision: Precision) -> GemmData {
+        let shape = GemmShape { m: 5, n: 5, k: 3 };
+        let extreme = match precision {
+            Precision::Fp32 => f32::MAX,
+            Precision::Fp16Fp32Accumulate => f16::MAX.to_f32(),
+            Precision::Bf16StorageFp32Compute => bf16::MAX.to_f32(),
+        };
+        let transform = |value| match precision {
+            Precision::Fp32 => value,
+            Precision::Fp16Fp32Accumulate => f16::from_f32(value).to_f32(),
+            Precision::Bf16StorageFp32Compute => bf16::from_f32(value).to_f32(),
+        };
+        let a = [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            extreme,
+            -extreme,
+        ]
+        .into_iter()
+        .flat_map(|value| [transform(value), transform(0.0), transform(0.0)])
+        .collect();
+        let b = [
+            1.0, -1.0, 2.0, -2.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+        ]
+        .map(transform)
+        .to_vec();
+        GemmData::from_inputs(shape, a, b).unwrap()
+    }
+
+    fn special_reference(data: &GemmData, precision: Precision) -> Vec<f32> {
+        let shape = data.shape();
+        let (a, b) = data.inputs();
+        let mut output = vec![0.0_f32; shape.m * shape.n];
+        for row in 0..shape.m {
+            for column in 0..shape.n {
+                let mut sum = 0.0_f32;
+                for inner in 0..shape.k {
+                    let lhs = a[row * shape.k + inner];
+                    let rhs = b[inner * shape.n + column];
+                    sum = match precision {
+                        Precision::Fp16Fp32Accumulate => sum + f16::from_f32(lhs * rhs).to_f32(),
+                        _ => lhs.mul_add(rhs, sum),
+                    };
+                }
+                output[row * shape.n + column] = sum;
+            }
+        }
+        output
+    }
+
+    fn run_special_case(precision: Precision) {
+        let data = special_data(precision);
+        let expected = special_reference(&data, precision);
+        let mut backend = MetalGemm::new_with_data(data, precision).unwrap();
+        backend.run().unwrap();
+        let len = expected.len();
+        // SAFETY: the shared output buffer is live and the command completed.
+        let actual = unsafe { slice::from_raw_parts(backend.c.contents().cast::<f32>(), len) };
+        validate_special_output(&expected, actual, 2.0e-3, 1.0e-5, false).unwrap();
+    }
+
+    #[test]
+    fn fp32_special_values_follow_ieee_policy_on_odd_shape() {
+        run_special_case(Precision::Fp32);
+    }
+
+    #[test]
+    fn fp16_special_values_follow_ieee_policy_on_odd_shape() {
+        run_special_case(Precision::Fp16Fp32Accumulate);
+    }
+
+    #[test]
+    fn bf16_conversion_special_values_follow_ieee_policy_on_odd_shape() {
+        run_special_case(Precision::Bf16StorageFp32Compute);
     }
 }

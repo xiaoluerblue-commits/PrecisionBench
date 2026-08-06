@@ -57,9 +57,9 @@ Status: **Apple compile-only; real-device unverified; partially evidence-gated**
 | Path | Code evidence | Semantic/correctness evidence | Platform/evidence status |
 |---|---|---|---|
 | MPS FP32 | `src/backend/mps.rs` | row-stride handling, FP32 oracle, synchronized command buffer | real-device unverified |
-| custom Metal FP32 | `src/backend/metal.rs`, `shaders/gemm_fp32.metal` | odd non-tile test, FP32 descriptor | real-device unverified |
-| custom FP16 | same files | FP16 product rounding and FP32 accumulation are explicit | real-device unverified |
-| BF16 storage → FP32 compute | `src/backend/metal.rs`, BF16 shader and capability probe | BF16-rounded oracle; descriptor says conversion/emulated | runtime support and performance real-device unverified |
+| custom Metal FP32 | `src/backend/metal.rs`, `shaders/gemm_fp32.metal` | odd non-tile and deterministic special-value test code, FP32 descriptor | special test Apple compile-only; real-device unverified |
+| custom FP16 | same files | FP16 product rounding/FP32 accumulation plus special-value test code are explicit | special test Apple compile-only; real-device unverified |
+| BF16 storage → FP32 compute | `src/backend/metal.rs`, BF16 shader and capability probe | BF16-rounded conversion oracle and special-value test code; descriptor says conversion/emulated | runtime support and tests real-device unverified |
 | MPS FP16 | none | accumulator semantics are not exposed by the selected public API | evidence-gated unsupported/deferred |
 | native BF16 matrix arithmetic | none claimed | capability record remains `unknown` | evidence-gated; not implemented |
 
@@ -180,12 +180,12 @@ the explicitly optional MLX path remains unavailable.
    has storage/compute/accumulator but no independent activation datatype;
    quantized descriptors only provide `activation_bits`. Some prose embeds FP16
    activation inside `compute_datatype`, which is not structurally equivalent.
-3. **Special floating-value kernel coverage is incomplete.** Quantizer tests
-   reject non-finite inputs and integer tests cover extremes, but standard
-   FP32/FP16/BF16 GEMM kernels predominantly use deterministic finite random
-   inputs. There is no systematic zero/extreme/NaN/Inf kernel suite as required
-   by DESIGN section 6. NaN/Inf acceptance policy also needs an explicit expected
-   comparison rule before such performance results can be validated.
+3. **Special floating-value Apple execution evidence is incomplete.** DESIGN now
+   defines NaN, signed-zero, infinity and finite comparison policy; reusable
+   validation, CPU FP32, FP16/BF16 conversion, and custom Metal odd-shape tests
+   exist. CPU tests are locally verified, while Metal tests are only Apple
+   compile-checked and have no real-device execution archive. Special values are
+   deliberately excluded from performance samples.
 4. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
    provides descriptor/run/device-time/validation, but capability query and
    prepare/synchronize are not independent trait operations. Current constructors
@@ -214,8 +214,8 @@ the explicitly optional MLX path remains unavailable.
    vectors and 4096 smoke allocation/execution.
 3. Add a structural activation datatype to report compatibility semantics and
    version the schema/migration deliberately.
-4. Define and implement standard-float zero/extreme/special-value tests, including
-   expected NaN/Inf comparison behavior.
+4. Execute and archive the standard-float zero/extreme/special-value Metal tests
+   on both required Apple hardware classes; keep them outside performance samples.
 5. Record Accelerate thread/QoS and benchmark power state, or explicitly revise
    the corresponding DESIGN requirements through a separate design decision.
 6. Specify GPU end-to-end upload/readback timing before implementation.
