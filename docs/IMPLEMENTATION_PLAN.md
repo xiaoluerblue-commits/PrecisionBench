@@ -67,9 +67,10 @@ measurement/report core
 
 | 平台 | 必须执行 |
 |---|---|
-| Linux CI | fmt、clippy、unit/integration tests、CPU reference smoke |
-| Apple target cross-check | compile/clippy Apple-only modules，不代表运行通过 |
-| M1/M2 real device | Accelerate、Metal FP32/FP16、bandwidth、奇数尺寸 validation |
+| GitHub Actions Linux stable | locked fmt、all-target/all-feature clippy、all-feature tests、macOS protocol dry-run |
+| GitHub Actions macOS API gate | locked compile/clippy/link Apple-only modules 与 test targets；不运行硬件 workload，不代表实机通过 |
+| M1/M2 real device | `MACOS_VALIDATION.md` full 归档：Accelerate/MPS/各 Metal、bandwidth、odd 与 4096 smoke |
+| M3/M4 real device | 同一 versioned full 归档；BF16 仍以实际 probe/pipeline 结果为准 |
 | M3/M4 real device | 上述项目，加 BF16 capability probe；不按芯片名预判 native |
 
 真实设备报告应归档原始 JSON，并记录 macOS、SDK、供电状态和执行顺序。

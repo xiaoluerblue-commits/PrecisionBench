@@ -1,0 +1,59 @@
+name: quality
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux stable quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust with quality components
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Lint all targets and features
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Test all features
+        run: cargo test --locked --all-features
+      - name: Check macOS validation manifest without making a hardware claim
+        run: >-
+          python3 scripts/validate_macos.py
+          --profile full
+          --dry-run
+          --allow-non-macos-dry-run
+          --output "${RUNNER_TEMP}/precisionbench-plan-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+  macos-compile:
+    name: macOS API compile gate (not real-device validation)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust with Clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-darwin
+      - name: Lint Apple-only modules and all test targets
+        run: >-
+          cargo clippy --locked --target aarch64-apple-darwin
+          --all-targets --all-features -- -D warnings
+      - name: Compile and link tests without running hardware workloads
+        run: >-
+          cargo test --locked --target aarch64-apple-darwin
+          --all-features --no-run
+      - name: State gate semantics
+        run: >-
+          echo "This job checks macOS API compilation/linking only;
+          it does not satisfy docs/MACOS_VALIDATION.md and must not be cited as Apple Silicon validation."
