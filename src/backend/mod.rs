@@ -8,6 +8,8 @@ mod metal;
 #[cfg(target_os = "macos")]
 pub(crate) mod metal_bandwidth;
 #[cfg(target_os = "macos")]
+mod metal_mxfp4;
+#[cfg(target_os = "macos")]
 mod metal_w4a16;
 
 pub use cpu_reference::CpuReference;
@@ -37,6 +39,9 @@ pub trait GemmBackend {
 
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct QuantizationDescriptor {
+    pub format_name: &'static str,
+    pub specification: &'static str,
+    pub element_encoding: &'static str,
     pub weight_bits: u8,
     pub group_axis: &'static str,
     pub group_size: usize,
@@ -59,7 +64,21 @@ pub fn create_backend(
         BackendKind::Metal => create_metal_backend(shape, seed),
         BackendKind::MetalFp16 => create_metal_fp16_backend(shape, seed),
         BackendKind::MetalW4a16 => create_metal_w4a16_backend(shape, seed, group_size),
+        BackendKind::MetalMxfp4 => create_metal_mxfp4_backend(shape, seed),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_mxfp4_backend(shape: GemmShape, seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(metal_mxfp4::MetalMxFp4::new(shape, seed)?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_mxfp4_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::MetalMxfp4,
+        reason: "Metal MXFP4 decode-compute is only available on macOS",
+    })
 }
 
 #[cfg(target_os = "macos")]

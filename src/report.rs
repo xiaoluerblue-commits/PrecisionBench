@@ -65,6 +65,7 @@ pub struct WorkloadReport {
     pub stop_reason: &'static str,
     pub seed: u64,
     pub algorithmic_operations: u128,
+    pub throughput_semantics: &'static str,
     pub median_gflops: f64,
 }
 
@@ -156,6 +157,11 @@ impl BenchmarkReport {
                 stop_reason,
                 seed,
                 algorithmic_operations: operations,
+                throughput_semantics: if quantization.is_some() {
+                    "algorithmic/equivalent decode-compute operations; not native low-bit arithmetic"
+                } else {
+                    "algorithmic floating-point operations"
+                },
                 median_gflops,
             },
             backend: BackendReport {
@@ -209,12 +215,14 @@ impl BenchmarkReport {
             self.statistics.stddev_ms
         );
         println!(
-            "Achieved: {:.3} GFLOP/s (algorithmic)",
-            self.workload.median_gflops
+            "Achieved: {:.3} GFLOP/s ({})",
+            self.workload.median_gflops, self.workload.throughput_semantics
         );
         if let Some(quantization) = &self.backend.quantization {
             println!(
-                "Quantization: W{} group-size={} scale={} zero-point={} ({})",
+                "Format: {} ({}) | W{} group-size={} scale={} zero-point={} ({})",
+                quantization.format_name,
+                quantization.specification,
                 quantization.weight_bits,
                 quantization.group_size,
                 quantization.scale_datatype,
