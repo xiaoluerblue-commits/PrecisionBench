@@ -101,6 +101,57 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 }
 
 #[test]
+fn decode_exports_raw_samples_and_separate_element_byte_semantics() {
+    for format in ["w4a16", "mxfp4"] {
+        let directory = tempfile::tempdir().unwrap();
+        let report_path = directory.path().join(format!("{format}.json"));
+        let output = binary()
+            .args([
+                "decode",
+                "--format",
+                format,
+                "--elements",
+                "35",
+                "--group-size",
+                "7",
+                "--warmup",
+                "0",
+                "--min-runs",
+                "3",
+                "--min-duration",
+                "0",
+                "--max-runs",
+                "3",
+                "--export-json",
+            ])
+            .arg(&report_path)
+            .output()
+            .unwrap();
+        assert_success(&output.status, &output.stderr);
+        let report: serde_json::Value =
+            serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
+        assert_eq!(report["workload"]["kind"], "decode");
+        assert_eq!(report["workload"]["logical_elements"], 35);
+        assert_eq!(report["workload"]["decoded_output_bytes_per_run"], 140);
+        assert_eq!(report["workload"]["measured_runs"], 3);
+        assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
+        assert_eq!(report["validation"]["max_absolute_error"], 0.0);
+        assert!(
+            report["workload"]["byte_semantics"]
+                .as_str()
+                .unwrap()
+                .contains("no DRAM-bandwidth claim")
+        );
+        assert!(
+            report["backend"]["execution_mode"]
+                .as_str()
+                .unwrap()
+                .contains("software-unpack")
+        );
+    }
+}
+
+#[test]
 fn rejects_a_maximum_below_the_minimum() {
     let output = binary()
         .args([
