@@ -1,4 +1,4 @@
-# ADR 0001：暂不直接绑定 MLX C++ ABI
+# ADR 0003：暂不直接绑定 MLX C++ ABI
 
 - 状态：Accepted
 - 日期：2026-08-06
