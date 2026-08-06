@@ -14,8 +14,8 @@ python3 scripts/validate_macos.py --profile full
 默认 full profile 执行：
 
 - `info --json`，其中包含 Metal device/family 与分层 BF16 probe；
-- Accelerate、MPS、Metal FP32、FP16、BF16-storage、W4A16、W8A8、MXFP4 和 pinned
-  IQ2_XXS 的 `7×9×35` odd-shape GEMM；
+- CPU W8A16、Accelerate、MPS、Metal FP32、FP16、BF16-storage、W4A16、W8A8、
+  MXFP4 以及 pinned IQ2_XXS/IQ3_XXS 的 `7×9×35` odd-shape GEMM；
 - 上述全部 GEMM backend 的单轮 `4096×4096×4096` allocation/execution smoke；
 - Metal read、write、blit copy，默认 256 MiB 工作集；
 - W4A16、MXFP4、IQ2_XXS、IQ3_XXS CPU decode reference。

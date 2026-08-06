@@ -29,7 +29,7 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
     assert_eq!(manifest["status"], "not-run");
     assert_eq!(manifest["unsupported_is_success"], false);
     let cases = manifest["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 26);
+    assert_eq!(cases.len(), 30);
     assert!(cases.iter().all(|case| case["status"] == "not-run"));
     for required in [
         "info",
@@ -40,11 +40,15 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
         "odd-gemm-metal-w8a8",
         "odd-gemm-metal-mxfp4",
         "odd-gemm-metal-iq2-xxs",
+        "odd-gemm-metal-iq3-xxs",
+        "odd-gemm-cpu-w8a16",
         "bandwidth-metal-read",
         "bandwidth-metal-write",
         "bandwidth-metal-copy",
         "smoke-4096-gemm-accelerate",
         "smoke-4096-gemm-metal-iq2-xxs",
+        "smoke-4096-gemm-metal-iq3-xxs",
+        "smoke-4096-gemm-cpu-w8a16",
     ] {
         assert!(
             cases.iter().any(|case| case["id"] == required),

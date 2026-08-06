@@ -17,6 +17,7 @@ from typing import Sequence
 
 
 GEMM_BACKENDS = (
+    "cpu-w8a16",
     "accelerate",
     "mps",
     "metal",
@@ -26,6 +27,7 @@ GEMM_BACKENDS = (
     "metal-w8a8",
     "metal-mxfp4",
     "metal-iq2-xxs",
+    "metal-iq3-xxs",
 )
 DECODE_FORMATS = ("w4a16", "mxfp4", "iq2-xxs", "iq3-xxs")
 BANDWIDTH_OPERATIONS = ("read", "write", "copy")
