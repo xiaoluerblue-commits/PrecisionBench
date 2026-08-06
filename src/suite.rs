@@ -55,13 +55,13 @@ enum SuiteResult {
     GemmCompleted {
         sequence: usize,
         round: usize,
-        report: BenchmarkReport,
+        report: Box<BenchmarkReport>,
     },
     BandwidthCompleted {
         sequence: usize,
         round: usize,
         workload: SuiteWorkload,
-        report: BandwidthReport,
+        report: Box<BandwidthReport>,
     },
     Unsupported {
         sequence: usize,
@@ -83,8 +83,10 @@ enum SuiteResult {
 struct Trend {
     comparison_key: ComparisonKey,
     samples: usize,
-    first_gflops: f64,
-    last_gflops: f64,
+    first_giga_operations_per_second: f64,
+    last_giga_operations_per_second: f64,
+    operation_rate_unit: String,
+    operation_semantics: String,
     relative_change: f64,
     heat_drift_signal: &'static str,
 }
@@ -122,7 +124,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
             .map(|report| SuiteResult::GemmCompleted {
                 sequence,
                 round,
-                report,
+                report: Box::new(report),
             })
         } else {
             let SuiteBackend::Bandwidth(bandwidth_backend) = backend else {
@@ -145,7 +147,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
                 sequence,
                 round,
                 workload,
-                report,
+                report: Box::new(report),
             })
         };
         let (status, result) = match measured {
@@ -190,7 +192,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
             ordering: "cyclic-rotation",
             rounds: args.rounds,
             seed: args.seed,
-            comparison_rule: "rank only identical workload/timing/backend/storage/compute/accumulator keys and passed validation",
+            comparison_rule: "rank only passed validation with identical workload/timing/backend/storage/compute/accumulator/operation-semantics/unit/quantization identity",
         },
         thermal_observation: ThermalObservation {
             temperature: "unknown",
@@ -330,10 +332,12 @@ fn calculate_trends(results: &[SuiteResult]) -> Vec<Trend> {
                 (last - first) / first
             };
             Trend {
+                operation_rate_unit: comparison_key.operation_rate_unit.clone(),
+                operation_semantics: comparison_key.algorithmic_operation_semantics.clone(),
                 comparison_key,
                 samples: values.len(),
-                first_gflops: first,
-                last_gflops: last,
+                first_giga_operations_per_second: first,
+                last_giga_operations_per_second: last,
                 relative_change,
                 heat_drift_signal: if values.len() < 2 {
                     "insufficient-samples"
@@ -389,6 +393,9 @@ mod tests {
             storage_datatype: "FP32".into(),
             compute_datatype: "FP32".into(),
             accumulator_datatype: "FP32".into(),
+            algorithmic_operation_semantics: crate::backend::FLOAT_GEMM_SEMANTICS.into(),
+            operation_rate_unit: "GFLOP/s".into(),
+            quantization: None,
         };
         let right = left.clone();
         assert!(left.ensure_compatible(&right).is_ok());

@@ -113,6 +113,7 @@ impl MetalIq2Xxs {
 impl GemmBackend for MetalIq2Xxs {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DecodeGemm,
             name: "custom-metal-ggml-iq2-xxs-fused",
             device: "GPU/Metal",
             storage_datatype: "pinned GGML IQ2_XXS, complete 66-byte/256-value blocks (2.0625 encoded bits/value)",
@@ -120,6 +121,8 @@ impl GemmBackend for MetalIq2Xxs {
             accumulator_datatype: "FP32",
             execution_mode: "fused decode-compute (not native IQ2/2-bit arithmetic)",
             timing_scope: "synchronized wall; device time reported separately",
+            algorithmic_operation_semantics: super::DECODE_GEMM_SEMANTICS,
+            operation_rate_unit: "equivalent GFLOP/s",
         }
     }
 

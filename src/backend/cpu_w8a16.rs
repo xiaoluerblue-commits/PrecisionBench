@@ -44,6 +44,7 @@ impl CpuW8A16 {
 impl GemmBackend for CpuW8A16 {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DecodeGemm,
             name: "cpu-reference-w8a16-decode-compute",
             device: "CPU",
             storage_datatype: "signed INT8 weights + per-column K-group FP32 scale; FP16 activations",
@@ -51,6 +52,8 @@ impl GemmBackend for CpuW8A16 {
             accumulator_datatype: "FP32",
             execution_mode: "software storage-decode-compute reference (not native INT8)",
             timing_scope: "synchronous wall: allocation-free decode + multiply + accumulation; quantization and allocation excluded",
+            algorithmic_operation_semantics: super::DECODE_GEMM_SEMANTICS,
+            operation_rate_unit: "equivalent GFLOP/s",
         }
     }
 

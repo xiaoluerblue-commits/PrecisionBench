@@ -35,7 +35,9 @@ measurement/report core
 - `execution`: device、library/kernel、storage/activation/compute/accumulator；
 - `timing`: scope、raw samples、warmup、停止条件与停止原因；
 - `validation`: 状态、oracle、容差及误差；
-- `metrics`: 带单位和语义前缀，例如 `algorithmic_gflops`、`streaming_gbytes_per_second`；
+- `metrics`: 使用通用数值字段并同时携带单位和语义，例如
+  `giga_operations_per_second + operation_rate_unit + operation_semantics`、
+  `streaming_gbytes_per_second + traffic_scope`；不得将整数路径字段命名为 FLOPS；
 - `environment`: OS、芯片、Metal capability、工具版本和 seed。
 
 禁止使用无语义的通用 `throughput` 或 `bandwidth` 字段。GPU device time 与 synchronized wall time必须是两组样本，缺少 device time 时返回 `null/unsupported reason`，不得复制 wall time。

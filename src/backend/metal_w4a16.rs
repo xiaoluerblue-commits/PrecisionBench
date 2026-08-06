@@ -108,6 +108,7 @@ impl MetalW4A16 {
 impl GemmBackend for MetalW4A16 {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DecodeGemm,
             name: "custom-metal-w4a16-fused",
             device: "GPU/Metal",
             storage_datatype: "packed signed INT4, per-column K-group FP32 scale",
@@ -115,6 +116,8 @@ impl GemmBackend for MetalW4A16 {
             accumulator_datatype: "FP32",
             execution_mode: "fused decode-compute (not native INT4)",
             timing_scope: "synchronized wall; device time reported separately",
+            algorithmic_operation_semantics: super::DECODE_GEMM_SEMANTICS,
+            operation_rate_unit: "equivalent GFLOP/s",
         }
     }
 

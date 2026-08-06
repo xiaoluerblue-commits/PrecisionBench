@@ -276,6 +276,7 @@ macro_rules! impl_backend {
         impl GemmBackend for $type {
             fn descriptor(&self) -> BackendDescriptor {
                 BackendDescriptor {
+                    workload_kind: super::WorkloadKind::DenseGemm,
                     name: $name,
                     device: "GPU/Metal",
                     storage_datatype: $storage,
@@ -283,6 +284,8 @@ macro_rules! impl_backend {
                     accumulator_datatype: $accumulator,
                     execution_mode: "custom-kernel",
                     timing_scope: "synchronized wall; device time reported separately",
+                    algorithmic_operation_semantics: super::FLOAT_GEMM_SEMANTICS,
+                    operation_rate_unit: "GFLOP/s",
                 }
             }
 
@@ -312,6 +315,7 @@ impl_backend!(
 impl GemmBackend for MetalBf16Fp32 {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DenseGemm,
             name: "custom-metal-bf16-storage-fp32-compute",
             device: "GPU/Metal",
             storage_datatype: "BF16",
@@ -319,6 +323,8 @@ impl GemmBackend for MetalBf16Fp32 {
             accumulator_datatype: "FP32",
             execution_mode: "emulated/conversion-path custom-kernel; not native BF16 arithmetic",
             timing_scope: "synchronized wall; device time reported separately",
+            algorithmic_operation_semantics: super::FLOAT_GEMM_SEMANTICS,
+            operation_rate_unit: "GFLOP/s",
         }
     }
 

@@ -31,6 +31,7 @@ impl CpuReference {
 impl GemmBackend for CpuReference {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DenseGemm,
             name: "cpu-reference",
             device: "CPU",
             storage_datatype: "FP32",
@@ -38,6 +39,8 @@ impl GemmBackend for CpuReference {
             accumulator_datatype: "FP32",
             execution_mode: "reference",
             timing_scope: "synchronous wall",
+            algorithmic_operation_semantics: super::FLOAT_GEMM_SEMANTICS,
+            operation_rate_unit: "GFLOP/s",
         }
     }
 

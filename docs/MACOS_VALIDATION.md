@@ -38,7 +38,8 @@ logs/*.stdout|stderr   # 每个 case 的原始控制台输出
 reports/*.json         # 原始 versioned report 与 wall/device samples
 ```
 
-每个成功 report 必须能解析、包含 schema version 和非空 wall samples；具有 validation
+每个成功 report 必须能解析、使用 schema v5 并包含非空 wall samples；GEMM/decode-GEMM
+还必须显式携带受支持 workload kind、operation semantics 与 unit。具有 validation
 对象的 workload 还必须包含数值误差字段。CLI validation 失败会使 case 失败。
 
 脚本退出码严格区分：

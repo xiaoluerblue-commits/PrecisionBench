@@ -10,10 +10,10 @@ use crate::{
     benchmark::statistics::Statistics,
     cli::CompareArgs,
     error::{Error, Result},
-    report::ComparisonKey,
+    report::{ComparisonKey, QuantizationComparisonKey},
 };
 
-const SUPPORTED_SCHEMA_VERSION: u32 = 4;
+const SUPPORTED_SCHEMA_VERSION: u32 = 5;
 
 #[derive(Debug, Deserialize)]
 struct GemmReportInput {
@@ -35,6 +35,7 @@ struct WorkloadInput {
     kind: String,
     algorithmic_operations: u128,
     algorithmic_operation_semantics: String,
+    operation_rate_unit: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -45,7 +46,7 @@ struct BackendInput {
     accumulator_datatype: String,
     timing_scope: String,
     #[serde(default)]
-    quantization: Option<serde_json::Value>,
+    quantization: Option<QuantizationComparisonKey>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,7 +85,7 @@ struct MetricDelta {
     candidate_median_giga_operations_per_second: f64,
     operation_rate_delta_giga_operations_per_second: f64,
     operation_rate_delta_percent: f64,
-    operation_rate_unit: &'static str,
+    operation_rate_unit: String,
 }
 
 pub(crate) fn run(args: CompareArgs) -> Result<()> {
@@ -117,9 +118,9 @@ fn read_gemm(path: &Path) -> Result<GemmReportInput> {
             SUPPORTED_SCHEMA_VERSION
         )));
     }
-    if report.workload.kind != "dense-gemm" {
+    if !matches!(report.workload.kind.as_str(), "dense-gemm" | "decode-gemm") {
         return Err(invalid(format!(
-            "{} is workload {:?}; compare accepts only dense-gemm reports",
+            "{} is workload {:?}; compare accepts only dense-gemm or decode-gemm reports",
             path.display(),
             report.workload.kind
         )));
@@ -143,6 +144,7 @@ fn validate_input(path: &Path, report: &GemmReportInput) -> Result<()> {
     }
     if report.workload.algorithmic_operations == 0
         || report.workload.algorithmic_operation_semantics.is_empty()
+        || report.workload.operation_rate_unit.is_empty()
         || report.samples_ms.is_empty()
         || report
             .samples_ms
@@ -185,19 +187,13 @@ fn compare(
             "compatible keys have different operation semantics",
         ));
     }
-    let unit = if baseline.backend.accumulator_datatype == "INT32" {
-        "G integer op/s"
-    } else if baseline.backend.quantization.is_some() {
-        "equivalent GFLOP/s"
-    } else {
-        "GFLOP/s"
-    };
+    let unit = baseline.workload.operation_rate_unit.clone();
     let wall = metric_delta(
         &baseline.samples_ms,
         baseline.workload.algorithmic_operations,
         &candidate.samples_ms,
         candidate.workload.algorithmic_operations,
-        unit,
+        &unit,
     )?;
     let device = if baseline.device_samples_ms.is_empty() && candidate.device_samples_ms.is_empty()
     {
@@ -210,7 +206,7 @@ fn compare(
             baseline.workload.algorithmic_operations,
             &candidate.device_samples_ms,
             candidate.workload.algorithmic_operations,
-            unit,
+            &unit,
         )?)
     };
     Ok(ComparisonReport {
@@ -239,6 +235,9 @@ fn key(report: &GemmReportInput) -> ComparisonKey {
         storage_datatype: report.backend.storage_datatype.clone(),
         compute_datatype: report.backend.compute_datatype.clone(),
         accumulator_datatype: report.backend.accumulator_datatype.clone(),
+        algorithmic_operation_semantics: report.workload.algorithmic_operation_semantics.clone(),
+        operation_rate_unit: report.workload.operation_rate_unit.clone(),
+        quantization: report.backend.quantization.clone(),
     }
 }
 
@@ -247,7 +246,7 @@ fn metric_delta(
     baseline_ops: u128,
     candidate: &[f64],
     candidate_ops: u128,
-    unit: &'static str,
+    unit: &str,
 ) -> Result<MetricDelta> {
     let baseline_ms = Statistics::from_milliseconds(baseline)?.median_ms;
     let candidate_ms = Statistics::from_milliseconds(candidate)?.median_ms;
@@ -262,7 +261,7 @@ fn metric_delta(
         candidate_median_giga_operations_per_second: candidate_rate,
         operation_rate_delta_giga_operations_per_second: candidate_rate - baseline_rate,
         operation_rate_delta_percent: (candidate_rate / baseline_rate - 1.0) * 100.0,
-        operation_rate_unit: unit,
+        operation_rate_unit: unit.to_owned(),
     })
 }
 

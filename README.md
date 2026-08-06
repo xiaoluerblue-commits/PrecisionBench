@@ -210,18 +210,23 @@ memory-controller counter 所见的精确 DRAM 带宽。
 
 GEMM 可用 `--export-png run.png --png-metric operation-rate` 导出无系统字体依赖的
 逐样本派生图；也可选择 `latency`。图内保留 wall/device 图例和准确单位，原始 JSON
-样本仍是权威数据源。两个 schema-v4 GEMM 报告可严格比较：
+样本仍是权威数据源。两个 schema-v5 GEMM/decode-GEMM 报告可严格比较：
 
 ```bash
 precision-bench compare baseline.json candidate.json
 precision-bench compare baseline.json candidate.json --json
 ```
 
-只有 workload、timing scope、backend、storage、compute、accumulator 完全相同，且
-两侧 validation 和原始样本有效时才输出差值。bandwidth、decode、未知 schema 和
-不完整 device timing 会被拒绝。
+只有 workload、timing scope、backend、storage、compute、accumulator、operation
+semantics/unit 和完整 quantization identity 完全相同，且两侧 validation 和原始样本
+有效时才输出差值。不同 group size 也不兼容；bandwidth、decode、未知 schema 和不完整
+device timing 会被拒绝。
 
-- `GFLOP/s` 是按逻辑 GEMM 工作量 `2 × M × N × K` 计算的 achieved throughput。
+- 浮点 dense GEMM 的 `GFLOP/s` 按逻辑工作量 `2 × M × N × K` 计算。
+- `dense-gemm` 仅表示输入已经是执行算子直接消费的矩阵格式；W8A8/INT32 exact
+  integer GEMM 属于此类，单位为 `G integer op/s`，不称 FLOP/s。
+- W4A16、MXFP4、IQ2_XXS、IQ3_XXS 及 CPU W8A16 在算子内进行存储解码，明确归类为
+  `decode-gemm`，单位为 `equivalent GFLOP/s`。
 - 延迟百分位来自未经截尾的原始样本；trimmed mean 只用于稳健均值。
 - 报告保存每轮样本、构建版本、后端、存储类型、计算类型和执行模式。
 - 未来低比特格式会区分 storage datatype 与 executed datatype。软件解码 FP4 不会被标记成原生 FP4 TOPS。

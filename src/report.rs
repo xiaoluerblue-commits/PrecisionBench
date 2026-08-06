@@ -24,7 +24,7 @@ pub struct ReportMetadata {
 impl ReportMetadata {
     pub fn now() -> Self {
         Self {
-            schema_version: 4,
+            schema_version: 5,
             tool_version: env!("CARGO_PKG_VERSION"),
             unix_timestamp_seconds: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -68,6 +68,7 @@ pub struct WorkloadReport {
     /// `algorithmic_operation_semantics`; it is not always floating-point work.
     pub median_giga_operations_per_second: f64,
     pub algorithmic_operation_semantics: &'static str,
+    pub operation_rate_unit: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -93,6 +94,42 @@ pub struct ComparisonKey {
     pub storage_datatype: String,
     pub compute_datatype: String,
     pub accumulator_datatype: String,
+    pub algorithmic_operation_semantics: String,
+    pub operation_rate_unit: String,
+    pub quantization: Option<QuantizationComparisonKey>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, serde::Deserialize)]
+pub struct QuantizationComparisonKey {
+    pub scheme: String,
+    pub specification: Option<String>,
+    pub element_encoding: Option<String>,
+    pub weight_bits: u8,
+    pub activation_bits: u8,
+    pub group_axis: String,
+    pub group_size: Option<usize>,
+    pub scale_datatype: String,
+    pub scale_layout: String,
+    pub zero_point: i32,
+    pub zero_point_policy: String,
+}
+
+impl From<&QuantizationDescriptor> for QuantizationComparisonKey {
+    fn from(value: &QuantizationDescriptor) -> Self {
+        Self {
+            scheme: value.scheme.into(),
+            specification: value.specification.map(str::to_owned),
+            element_encoding: value.element_encoding.map(str::to_owned),
+            weight_bits: value.weight_bits,
+            activation_bits: value.activation_bits,
+            group_axis: value.group_axis.into(),
+            group_size: value.group_size,
+            scale_datatype: value.scale_datatype.into(),
+            scale_layout: value.scale_layout.into(),
+            zero_point: value.zero_point,
+            zero_point_policy: value.zero_point_policy.into(),
+        }
+    }
 }
 
 impl ComparisonKey {
@@ -116,6 +153,9 @@ impl BenchmarkReport {
             storage_datatype: self.backend.storage_datatype.to_owned(),
             compute_datatype: self.backend.compute_datatype.to_owned(),
             accumulator_datatype: self.backend.accumulator_datatype.to_owned(),
+            algorithmic_operation_semantics: self.workload.algorithmic_operation_semantics.into(),
+            operation_rate_unit: self.workload.operation_rate_unit.into(),
+            quantization: self.backend.quantization.as_ref().map(Into::into),
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -145,7 +185,7 @@ impl BenchmarkReport {
             metadata,
             hardware,
             workload: WorkloadReport {
-                kind: "dense-gemm",
+                kind: backend.workload_kind.as_str(),
                 m: shape.m,
                 n: shape.n,
                 k: shape.k,
@@ -159,13 +199,8 @@ impl BenchmarkReport {
                 seed,
                 algorithmic_operations: operations,
                 median_giga_operations_per_second,
-                algorithmic_operation_semantics: if backend.accumulator_datatype == "INT32" {
-                    "2*M*N*K logical scalar integer multiply/add operations"
-                } else if quantization.is_some() {
-                    "2*M*N*K equivalent floating operations for decode-compute; not native low-bit arithmetic"
-                } else {
-                    "2*M*N*K logical floating-point operations"
-                },
+                algorithmic_operation_semantics: backend.algorithmic_operation_semantics,
+                operation_rate_unit: backend.operation_rate_unit,
             },
             backend: BackendReport {
                 requested: requested_backend,
@@ -190,7 +225,8 @@ impl BenchmarkReport {
         println!("PrecisionBench v{}", self.metadata.tool_version);
         println!("{}", self.hardware);
         println!(
-            "Workload: GEMM M={} N={} K={} | {:.3} GFLOP/run",
+            "Workload: {} M={} N={} K={} | {:.3} Gop/run",
+            self.workload.kind,
             self.workload.m,
             self.workload.n,
             self.workload.k,
@@ -217,15 +253,10 @@ impl BenchmarkReport {
             self.statistics.mean_ms,
             self.statistics.stddev_ms
         );
-        let unit = if self.backend.accumulator_datatype == "INT32" {
-            "G integer op/s"
-        } else {
-            "GFLOP/s"
-        };
         println!(
             "Achieved: {:.3} {} (algorithmic; {})",
             self.workload.median_giga_operations_per_second,
-            unit,
+            self.workload.operation_rate_unit,
             self.workload.algorithmic_operation_semantics
         );
         if let Some(quantization) = &self.backend.quantization {
@@ -242,9 +273,11 @@ impl BenchmarkReport {
                 quantization.zero_point,
                 quantization.zero_point_policy
             );
-            println!(
-                "NOTE: quantized throughput is equivalent algorithmic decode-compute throughput, not native low-bit TOPS."
-            );
+            if self.workload.kind == "decode-gemm" {
+                println!(
+                    "NOTE: decode-gemm throughput is equivalent algorithmic throughput, not native low-bit TOPS."
+                );
+            }
         }
         if let Some(device) = &self.device_statistics {
             println!(
@@ -310,17 +343,10 @@ impl BenchmarkReport {
                 let rate = |milliseconds: &f64| {
                     self.workload.algorithmic_operations as f64 / (*milliseconds / 1_000.0) / 1.0e9
                 };
-                let unit = if self.backend.accumulator_datatype == "INT32" {
-                    "G integer op/s"
-                } else if self.backend.quantization.is_some() {
-                    "equivalent GFLOP/s"
-                } else {
-                    "GFLOP/s"
-                };
                 (
                     self.samples_ms.iter().map(rate).collect(),
                     self.device_samples_ms.iter().map(rate).collect(),
-                    unit,
+                    self.workload.operation_rate_unit,
                     "GEMM algorithmic operation rate by recorded run",
                 )
             }
@@ -348,6 +374,7 @@ mod tests {
             42,
             BackendKind::CpuReference,
             BackendDescriptor {
+                workload_kind: crate::backend::WorkloadKind::DenseGemm,
                 name: "test",
                 device: "CPU",
                 storage_datatype: "FP32",
@@ -355,6 +382,8 @@ mod tests {
                 accumulator_datatype: "FP32",
                 execution_mode: "reference",
                 timing_scope: "wall",
+                algorithmic_operation_semantics: crate::backend::FLOAT_GEMM_SEMANTICS,
+                operation_rate_unit: "GFLOP/s",
             },
             None,
             2,

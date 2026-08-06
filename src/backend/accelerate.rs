@@ -50,6 +50,7 @@ impl AccelerateSgemm {
 impl GemmBackend for AccelerateSgemm {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DenseGemm,
             name: "accelerate-sgemm",
             device: "CPU/system-library",
             storage_datatype: "FP32",
@@ -57,6 +58,8 @@ impl GemmBackend for AccelerateSgemm {
             accumulator_datatype: "FP32",
             execution_mode: "library",
             timing_scope: "synchronous wall",
+            algorithmic_operation_semantics: super::FLOAT_GEMM_SEMANTICS,
+            operation_rate_unit: "GFLOP/s",
         }
     }
 

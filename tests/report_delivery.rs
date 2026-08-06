@@ -42,6 +42,40 @@ fn gemm_report(path: &Path, png: Option<&Path>) {
     );
 }
 
+fn decode_gemm_report(path: &Path, group_size: &str) {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "cpu-w8a16",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--group-size",
+            group_size,
+            "--warmup",
+            "0",
+            "--min-runs",
+            "2",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "2",
+            "--export-json",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[test]
 fn gemm_png_is_a_nonempty_derived_view() {
     let directory = tempfile::tempdir().unwrap();
@@ -79,6 +113,45 @@ fn compare_accepts_compatible_gemm_and_emits_json_deltas() {
 }
 
 #[test]
+fn compare_accepts_decode_gemm_but_rejects_different_quantization_identity() {
+    let directory = tempfile::tempdir().unwrap();
+    let baseline = directory.path().join("w8-g4.json");
+    let same = directory.path().join("w8-g4-again.json");
+    let different = directory.path().join("w8-g3.json");
+    decode_gemm_report(&baseline, "4");
+    decode_gemm_report(&same, "4");
+    decode_gemm_report(&different, "3");
+    let accepted = binary()
+        .arg("compare")
+        .arg(&baseline)
+        .arg(&same)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&accepted.stdout).unwrap();
+    assert_eq!(value["comparison_key"]["workload"], "decode-gemm");
+    assert_eq!(
+        value["comparison_key"]["operation_rate_unit"],
+        "equivalent GFLOP/s"
+    );
+    assert_eq!(value["comparison_key"]["quantization"]["group_size"], 4);
+
+    let rejected = binary()
+        .arg("compare")
+        .arg(&baseline)
+        .arg(&different)
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("incompatible results"));
+}
+
+#[test]
 fn compare_rejects_incompatible_inputs() {
     let directory = tempfile::tempdir().unwrap();
     let baseline = directory.path().join("baseline.json");
@@ -87,7 +160,7 @@ fn compare_rejects_incompatible_inputs() {
         (
             "schema",
             "/metadata/schema_version",
-            serde_json::json!(3),
+            serde_json::json!(4),
             "unsupported report schema",
         ),
         (

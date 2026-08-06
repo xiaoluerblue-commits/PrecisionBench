@@ -27,7 +27,7 @@ fn info_json_exposes_structured_capabilities() {
 }
 
 #[test]
-fn fixed_sample_plan_exports_schema_v4_report() {
+fn fixed_sample_plan_exports_schema_v5_report() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("report.json");
     let output = binary()
@@ -58,7 +58,7 @@ fn fixed_sample_plan_exports_schema_v4_report() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 4);
+    assert_eq!(report["metadata"]["schema_version"], 5);
     assert_eq!(report["workload"]["measured_runs"], 3);
     assert_eq!(
         report["workload"]["stop_reason"],
@@ -106,7 +106,7 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 4);
+    assert_eq!(report["metadata"]["schema_version"], 5);
     assert_eq!(report["workload"]["kind"], "streaming-bandwidth");
     assert_eq!(report["workload"]["requested_working_set_bytes"], 103);
     assert_eq!(report["workload"]["allocated_working_set_bytes"], 104);
@@ -369,6 +369,9 @@ fn suite_rotates_distinct_workloads_without_cross_ranking() {
     assert_eq!(report["execution_order"][3]["workload"], "gemm");
     // Bandwidth is never inserted into the GEMM throughput trend/ranking collection.
     assert_eq!(report["trends"].as_array().unwrap().len(), 1);
+    assert_eq!(report["trends"][0]["operation_rate_unit"], "GFLOP/s");
+    assert!(report["trends"][0]["first_giga_operations_per_second"].is_number());
+    assert!(report["trends"][0].get("first_gflops").is_none());
 }
 
 #[cfg(not(target_os = "macos"))]

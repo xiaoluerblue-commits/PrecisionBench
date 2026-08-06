@@ -22,6 +22,13 @@ PrecisionBench 测量 Apple Silicon 上不同数值存储格式与实际执行�
 - `bandwidth`：独立的 streaming read/write/copy；
 - `end-to-end`：显式包含分配、量化、传输、调度和同步的场景。
 
+GEMM backend 必须在 descriptor 中显式声明 workload kind、operation semantics 与
+operation-rate unit，报告层不得根据 backend 名称、datatype 字符串或是否存在
+quantization descriptor 猜测。已经以执行类型存储的 FP32/FP16/BF16 与 exact
+W8A8/INT32 是 `dense-gemm`；W4A16、MXFP4、IQ2_XXS、IQ3_XXS 以及 CPU W8A16 在算子
+内执行 decode，属于 `decode-gemm`。W8A8 的 quantization metadata 不会把它变成
+decode workload，其逻辑单位必须是 `G integer op/s`，不能称 FLOP/s。
+
 同一结果同时记录：
 
 | 维度 | 示例 |
@@ -162,8 +169,10 @@ scope、backend 和 datatype，现有 kernel-GEMM `compare` 必须拒绝该报�
 比较键按首次和末次吞吐给出相对变化；超过 10% 只标记为潜在漂移信号，不能解释为
 温度测量。没有稳定公开 API 时温度必须记录为 `unknown`。
 
-比较兼容键严格由 workload、timing scope、backend、storage、compute 和 accumulator
-组成。任一字段不同都禁止直接排名；unsupported 是结构化 suite 结果且不终止后续项。
+比较兼容键严格由 workload、timing scope、backend、storage、compute、accumulator、
+operation semantics/unit 和完整 quantization identity（含格式版本、group size、scale
+layout、zero point 等）组成。任一字段不同都禁止直接排名；unsupported 是结构化 suite
+结果且不终止后续项。
 
 ## 11. 报告模式
 
@@ -176,9 +185,9 @@ GEMM PNG 可选择 synchronized wall/device latency（`ms`），或由每个原�
 图例及运行序号语义，且绘图不得依赖宿主机字体安装。量化路径标为
 `equivalent GFLOP/s`，INT32 路径标为 `G integer op/s`。
 
-`compare` 只读取当前明确支持的版本化 GEMM JSON。两侧均须有非空有限的 wall
+`compare` 只读取当前明确支持的 schema-v5 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
 samples 和有效 validation；device samples 如参与比较，必须两侧存在并与 wall
-一一对应。只有 `ComparisonKey` 完全一致且 operation semantics 相同时才输出由原始
+一一对应。只有扩展后的 `ComparisonKey` 完全一致时才输出由原始
 样本重新派生的延迟和 operation-rate 差值。bandwidth、decode、未知 schema 或语义
 不兼容报告必须拒绝。
 
