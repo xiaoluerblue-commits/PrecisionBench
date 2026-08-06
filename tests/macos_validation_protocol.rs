@@ -31,6 +31,20 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
     let cases = manifest["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 30);
     assert!(cases.iter().all(|case| case["status"] == "not-run"));
+    assert_eq!(
+        cases
+            .iter()
+            .find(|case| case["id"] == "odd-gemm-metal-w8a8")
+            .unwrap()["expected_workload"],
+        "dense-gemm"
+    );
+    assert_eq!(
+        cases
+            .iter()
+            .find(|case| case["id"] == "odd-gemm-metal-w4a16")
+            .unwrap()["expected_workload"],
+        "decode-gemm"
+    );
     for required in [
         "info",
         "odd-gemm-accelerate",
@@ -88,6 +102,54 @@ spec.loader.exec_module(module)
 assert module.unsupported_text('backend is unsupported: BF16 pipeline unavailable')
 assert module.unsupported_text('Metal is only available on macOS')
 assert not module.unsupported_text('validation mismatch: max absolute error')
+"#;
+    let output = Command::new("python3")
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn report_validator_requires_schema_v5_and_explicit_gemm_taxonomy() {
+    let script = r#"
+import importlib.util
+import json
+import pathlib
+import sys
+import tempfile
+spec = importlib.util.spec_from_file_location('validation', 'scripts/validate_macos.py')
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+base = {
+    'metadata': {'schema_version': 5},
+    'samples_ms': [1.0],
+    'validation': {'max_absolute_error': 0.0, 'max_relative_error': 0.0, 'rmse': 0.0},
+    'workload': {
+        'kind': 'dense-gemm',
+        'algorithmic_operation_semantics': '2*M*N*K logical scalar integer multiply/add operations',
+        'operation_rate_unit': 'G integer op/s',
+    },
+}
+with tempfile.TemporaryDirectory() as directory:
+    path = pathlib.Path(directory) / 'report.json'
+    path.write_text(json.dumps(base), encoding='utf-8')
+    assert module.validate_report(path) is None
+    assert module.validate_report(path, 'dense-gemm') is None
+    assert 'does not match expected' in module.validate_report(path, 'decode-gemm')
+    base['metadata']['schema_version'] = 4
+    path.write_text(json.dumps(base), encoding='utf-8')
+    assert 'schema v5' in module.validate_report(path)
+    base['metadata']['schema_version'] = 5
+    base['workload']['kind'] = 'decode-gemm'
+    del base['workload']['operation_rate_unit']
+    path.write_text(json.dumps(base), encoding='utf-8')
+    assert 'operation-rate unit' in module.validate_report(path)
 "#;
     let output = Command::new("python3")
         .args(["-c", script])

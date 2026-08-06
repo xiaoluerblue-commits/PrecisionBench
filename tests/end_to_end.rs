@@ -44,7 +44,7 @@ fn exports_versioned_raw_samples_scope_validation_and_csv() {
     );
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(json).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 4);
+    assert_eq!(report["metadata"]["schema_version"], 5);
     assert_eq!(report["workload"]["kind"], "end-to-end-cpu-gemm");
     assert_eq!(report["comparison_key"]["workload"], "end-to-end-cpu-gemm");
     assert_eq!(report["workload"]["algorithmic_operations"], 210);
@@ -105,7 +105,9 @@ fn compare_rejects_end_to_end_as_kernel_gemm() {
         .output()
         .unwrap();
     assert!(!compare.status.success());
-    assert!(String::from_utf8_lossy(&compare.stderr).contains("accepts only dense-gemm"));
+    assert!(
+        String::from_utf8_lossy(&compare.stderr).contains("accepts only dense-gemm or decode-gemm")
+    );
 }
 
 #[test]

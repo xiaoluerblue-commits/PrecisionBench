@@ -95,6 +95,7 @@ impl MetalW8A8I32 {
 impl GemmBackend for MetalW8A8I32 {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DenseGemm,
             name: "custom-metal-w8a8-i32",
             device: "GPU/Metal",
             storage_datatype: "signed INT8 A and B",
@@ -102,6 +103,8 @@ impl GemmBackend for MetalW8A8I32 {
             accumulator_datatype: "INT32",
             execution_mode: "custom integer kernel (instruction selection unspecified)",
             timing_scope: "synchronized wall; device time reported separately",
+            algorithmic_operation_semantics: super::INTEGER_GEMM_SEMANTICS,
+            operation_rate_unit: "G integer op/s",
         }
     }
 

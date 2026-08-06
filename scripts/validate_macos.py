@@ -31,6 +31,9 @@ GEMM_BACKENDS = (
 )
 DECODE_FORMATS = ("w4a16", "mxfp4", "iq2-xxs", "iq3-xxs")
 BANDWIDTH_OPERATIONS = ("read", "write", "copy")
+DECODE_GEMM_BACKENDS = {
+    "cpu-w8a16", "metal-w4a16", "metal-mxfp4", "metal-iq2-xxs", "metal-iq3-xxs",
+}
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class Case:
     arguments: tuple[str, ...]
     report_name: str | None
     purpose: str
+    expected_workload: str | None = None
 
 
 def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
@@ -50,6 +54,7 @@ def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
             ("gemm", "--backend", backend, "--m", "7", "--n", "9", "--k", "35", *common),
             f"odd-gemm-{backend}.json",
             "odd/non-tile correctness and timing",
+            "decode-gemm" if backend in DECODE_GEMM_BACKENDS else "dense-gemm",
         ))
     for operation in BANDWIDTH_OPERATIONS:
         result.append(Case(
@@ -57,6 +62,7 @@ def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
             ("bandwidth", "--backend", "metal", "--operation", operation, "--bytes", str(bandwidth_bytes), *common),
             f"bandwidth-metal-{operation}.json",
             "Metal streaming counted-traffic validation",
+            "streaming-bandwidth",
         ))
     for fmt in DECODE_FORMATS:
         result.append(Case(
@@ -64,6 +70,7 @@ def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
             ("decode", "--format", fmt, "--elements", "768", *common),
             f"decode-{fmt}.json",
             "CPU packed-format decode reference",
+            "decode",
         ))
     if profile == "full":
         smoke = ("--warmup", "0", "--min-runs", "1", "--min-duration", "0", "--max-runs", "1")
@@ -73,6 +80,7 @@ def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
                 ("gemm", "--backend", backend, "--m", "4096", "--n", "4096", "--k", "4096", *smoke),
                 f"smoke-4096-gemm-{backend}.json",
                 "single-run 4096 square allocation/execution smoke",
+                "decode-gemm" if backend in DECODE_GEMM_BACKENDS else "dense-gemm",
             ))
     return result
 
@@ -117,7 +125,7 @@ def unsupported_text(text: str) -> bool:
     ))
 
 
-def validate_report(path: pathlib.Path) -> str | None:
+def validate_report(path: pathlib.Path, expected_workload: str | None = None) -> str | None:
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -126,8 +134,26 @@ def validate_report(path: pathlib.Path) -> str | None:
     if not isinstance(samples, list) or not samples:
         return "report has no authoritative wall samples"
     metadata = report.get("metadata")
-    if not isinstance(metadata, dict) or not isinstance(metadata.get("schema_version"), int):
-        return "report has no versioned metadata"
+    if not isinstance(metadata, dict) or metadata.get("schema_version") != 5:
+        return "report schema_version is not supported schema v5"
+    workload = report.get("workload")
+    if not isinstance(workload, dict):
+        return "report workload is not an object"
+    workload_kind = workload.get("kind")
+    if workload_kind not in {
+        "dense-gemm", "decode-gemm", "decode", "streaming-bandwidth",
+        "end-to-end-cpu-gemm",
+    }:
+        return f"report workload kind is absent or unknown: {workload_kind!r}"
+    if expected_workload is not None and workload_kind != expected_workload:
+        return f"report workload kind {workload_kind!r} does not match expected {expected_workload!r}"
+    if workload_kind in {"dense-gemm", "decode-gemm"}:
+        semantics = workload.get("algorithmic_operation_semantics")
+        unit = workload.get("operation_rate_unit")
+        if not isinstance(semantics, str) or not semantics:
+            return "GEMM report has no explicit operation semantics"
+        if not isinstance(unit, str) or not unit:
+            return "GEMM report has no explicit operation-rate unit"
     validation = report.get("validation")
     if validation is not None:
         if not isinstance(validation, dict):
@@ -151,6 +177,7 @@ def run_case(case: Case, binary: pathlib.Path, archive: pathlib.Path, dry_run: b
     record: dict[str, object] = {
         "id": case.case_id, "purpose": case.purpose, "command": command,
         "report": str(report_path.relative_to(archive)) if report_path else None,
+        "expected_workload": case.expected_workload,
     }
     if dry_run:
         record.update(status="not-run", exit_code=None, reason="dry-run plan; no hardware claim")
@@ -175,7 +202,7 @@ def run_case(case: Case, binary: pathlib.Path, archive: pathlib.Path, dry_run: b
     elif report_path is None:
         record.update(status="passed", reason="command completed")
     else:
-        problem = validate_report(report_path)
+        problem = validate_report(report_path, case.expected_workload)
         record.update(status="failed" if problem else "passed",
                       reason=problem or "validated report and raw wall samples archived")
     return record

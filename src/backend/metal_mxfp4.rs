@@ -107,6 +107,7 @@ impl MetalMxFp4 {
 impl GemmBackend for MetalMxFp4 {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DecodeGemm,
             name: "custom-metal-ocp-mxfp4-fused",
             device: "GPU/Metal",
             storage_datatype: "OCP MXFP4 E2M1 packed low-nibble-first, block32 E8M0 scale",
@@ -114,6 +115,8 @@ impl GemmBackend for MetalMxFp4 {
             accumulator_datatype: "FP32",
             execution_mode: "fused decode-compute (not native FP4/NVFP4)",
             timing_scope: "synchronized wall; device time reported separately",
+            algorithmic_operation_semantics: super::DECODE_GEMM_SEMANTICS,
+            operation_rate_unit: "equivalent GFLOP/s",
         }
     }
 

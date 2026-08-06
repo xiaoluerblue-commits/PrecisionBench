@@ -44,8 +44,12 @@ fn odd_partial_group_gemm_exports_explicit_software_semantics() {
     );
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(json).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 4);
-    assert_eq!(report["workload"]["kind"], "dense-gemm");
+    assert_eq!(report["metadata"]["schema_version"], 5);
+    assert_eq!(report["workload"]["kind"], "decode-gemm");
+    assert_eq!(
+        report["workload"]["operation_rate_unit"],
+        "equivalent GFLOP/s"
+    );
     assert_eq!(report["workload"]["measured_runs"], 3);
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
     assert_eq!(report["validation"]["checked_elements"], 15);

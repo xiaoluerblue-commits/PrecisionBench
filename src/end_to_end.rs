@@ -52,6 +52,7 @@ struct EndToEndWorkload {
     algorithmic_operations: u128,
     median_effective_giga_operations_per_second: f64,
     algorithmic_operation_semantics: &'static str,
+    operation_rate_unit: &'static str,
     allocated_input_bytes_per_run: u128,
     allocated_output_bytes_per_run: u128,
     byte_semantics: &'static str,
@@ -162,6 +163,9 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
         storage_datatype: backend.storage_datatype.into(),
         compute_datatype: backend.compute_datatype.into(),
         accumulator_datatype: backend.accumulator_datatype.into(),
+        algorithmic_operation_semantics: "2*M*N*K divided by full scoped wall time; an end-to-end effective rate, not kernel-only throughput".into(),
+        operation_rate_unit: "effective GFLOP/s".into(),
+        quantization: None,
     };
     Ok(EndToEndReport {
         metadata: ReportMetadata::now(),
@@ -185,6 +189,7 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
                 / (statistics.median_ms / 1_000.0)
                 / 1.0e9,
             algorithmic_operation_semantics: "2*M*N*K divided by full scoped wall time; an end-to-end effective rate, not kernel-only throughput",
+            operation_rate_unit: "effective GFLOP/s",
             allocated_input_bytes_per_run: input_bytes,
             allocated_output_bytes_per_run: output_bytes,
             byte_semantics: "allocation sizes only; no memory-bandwidth or physical-traffic claim",

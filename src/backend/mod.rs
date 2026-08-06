@@ -254,6 +254,7 @@ fn create_accelerate_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn Ge
 
 #[derive(Clone, Copy, Debug)]
 pub struct BackendDescriptor {
+    pub workload_kind: WorkloadKind,
     pub name: &'static str,
     pub device: &'static str,
     pub storage_datatype: &'static str,
@@ -261,7 +262,31 @@ pub struct BackendDescriptor {
     pub accumulator_datatype: &'static str,
     pub execution_mode: &'static str,
     pub timing_scope: &'static str,
+    pub algorithmic_operation_semantics: &'static str,
+    pub operation_rate_unit: &'static str,
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WorkloadKind {
+    DenseGemm,
+    DecodeGemm,
+}
+
+impl WorkloadKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DenseGemm => "dense-gemm",
+            Self::DecodeGemm => "decode-gemm",
+        }
+    }
+}
+
+pub const FLOAT_GEMM_SEMANTICS: &str = "2*M*N*K logical floating-point operations";
+pub const DECODE_GEMM_SEMANTICS: &str =
+    "2*M*N*K equivalent floating operations for decode-compute; not native low-bit arithmetic";
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const INTEGER_GEMM_SEMANTICS: &str = "2*M*N*K logical scalar integer multiply/add operations";
 
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Validation {

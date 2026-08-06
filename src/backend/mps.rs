@@ -102,6 +102,7 @@ impl MpsFp32 {
 impl GemmBackend for MpsFp32 {
     fn descriptor(&self) -> BackendDescriptor {
         BackendDescriptor {
+            workload_kind: super::WorkloadKind::DenseGemm,
             name: "mps-matrix-multiplication-fp32",
             device: "GPU/MPS",
             storage_datatype: "FP32",
@@ -109,6 +110,8 @@ impl GemmBackend for MpsFp32 {
             accumulator_datatype: "FP32",
             execution_mode: "system-library",
             timing_scope: "synchronized wall; command-buffer device time reported separately",
+            algorithmic_operation_semantics: super::FLOAT_GEMM_SEMANTICS,
+            operation_rate_unit: "GFLOP/s",
         }
     }
 
