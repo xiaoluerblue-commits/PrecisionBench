@@ -20,6 +20,8 @@ foreign-types = "0.5"
 objc = "0.2"
 
 [features]
+# Reserved opt-in boundary for the MLX C++ reference backend. See ADR 0001.
+mlx = []
 # `objc` 0.2 expands macros containing this legacy cfg. Declaring it keeps
 # modern check-cfg diagnostics clean; PrecisionBench never enables it.
 cargo-clippy = []

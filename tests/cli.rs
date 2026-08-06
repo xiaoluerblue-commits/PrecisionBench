@@ -307,6 +307,35 @@ fn explicit_accelerate_is_reported_as_unsupported_off_macos() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
 }
 
+#[test]
+fn mlx_backend_is_discoverable_and_structurally_unsupported() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "mlx",
+            "--m",
+            "2",
+            "--n",
+            "3",
+            "--k",
+            "5",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+        ])
+        .output()
+        .expect("run precision-bench");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("backend Mlx is unsupported"), "{stderr}");
+    assert!(stderr.contains("MLX") || stderr.contains("mlx"), "{stderr}");
+}
+
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn explicit_metal_is_reported_as_unsupported_off_macos() {

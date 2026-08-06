@@ -218,6 +218,8 @@ pub enum BackendKind {
     MetalW8a8,
     /// OCP MXFP4 packed weight decode + FP16 activation + FP32 accumulation.
     MetalMxfp4,
+    /// Optional MLX framework reference (currently unavailable; see ADR 0001).
+    Mlx,
 }
 
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {

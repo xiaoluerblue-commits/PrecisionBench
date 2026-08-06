@@ -13,6 +13,8 @@ mod metal_mxfp4;
 mod metal_w4a16;
 #[cfg(target_os = "macos")]
 mod metal_w8a8;
+#[cfg(feature = "mlx")]
+mod mlx;
 #[cfg(target_os = "macos")]
 mod mps;
 
@@ -74,7 +76,20 @@ pub fn create_backend(
         BackendKind::MetalW4a16 => create_metal_w4a16_backend(shape, seed, group_size),
         BackendKind::MetalW8a8 => create_metal_w8a8_backend(shape, seed),
         BackendKind::MetalMxfp4 => create_metal_mxfp4_backend(shape, seed),
+        BackendKind::Mlx => create_mlx_backend(shape, seed),
     }
+}
+
+fn create_mlx_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    #[cfg(feature = "mlx")]
+    let reason = mlx::UNAVAILABLE_REASON;
+    #[cfg(not(feature = "mlx"))]
+    let reason = "MLX support was not enabled at build time; rebuild with --features mlx (the current integration remains unavailable pending a version-pinned C++ adapter)";
+
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::Mlx,
+        reason,
+    })
 }
 
 #[cfg(target_os = "macos")]
