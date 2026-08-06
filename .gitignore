@@ -3,4 +3,5 @@
 *.csv
 *.png
 !docs/*.json
-
+validation-artifacts/
+__pycache__/

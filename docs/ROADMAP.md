@@ -11,6 +11,10 @@
 3. `measurement gate`：真实工作同步，原始样本和停止原因入报告；
 4. `platform gate`：Linux CI 构建，macOS 对应硬件实测。未经过 Mac 的实现只能标为 implemented/unverified。
 
+Apple Silicon platform gate 使用 [`MACOS_VALIDATION.md`](MACOS_VALIDATION.md) 的
+versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；unsupported 是能力
+证据但不计作通过，Linux dry-run 和 Apple target 交叉编译均不构成实机验证。
+
 ## Phase 0 — 基准基础设施（已完成）
 
 - CLI 与硬件摘要；

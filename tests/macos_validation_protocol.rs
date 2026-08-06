@@ -1,0 +1,97 @@
+use std::process::Command;
+
+#[test]
+fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("archive");
+    let output = Command::new("python3")
+        .args([
+            "scripts/validate_macos.py",
+            "--profile",
+            "full",
+            "--dry-run",
+            "--allow-non-macos-dry-run",
+            "--output",
+        ])
+        .arg(&archive)
+        .output()
+        .expect("python3 is required by the documented macOS validation protocol");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(archive.join("manifest.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["protocol_version"], 1);
+    assert_eq!(manifest["platform_verified"], false);
+    assert_eq!(manifest["status"], "not-run");
+    assert_eq!(manifest["unsupported_is_success"], false);
+    let cases = manifest["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 26);
+    assert!(cases.iter().all(|case| case["status"] == "not-run"));
+    for required in [
+        "info",
+        "odd-gemm-accelerate",
+        "odd-gemm-mps",
+        "odd-gemm-metal-bf16-fp32",
+        "odd-gemm-metal-w4a16",
+        "odd-gemm-metal-w8a8",
+        "odd-gemm-metal-mxfp4",
+        "odd-gemm-metal-iq2-xxs",
+        "bandwidth-metal-read",
+        "bandwidth-metal-write",
+        "bandwidth-metal-copy",
+        "smoke-4096-gemm-accelerate",
+        "smoke-4096-gemm-metal-iq2-xxs",
+    ] {
+        assert!(
+            cases.iter().any(|case| case["id"] == required),
+            "missing {required}"
+        );
+    }
+    assert!(archive.join("environment.json").is_file());
+    assert!(archive.join("logs").is_dir());
+    assert!(archive.join("reports").is_dir());
+}
+
+#[test]
+fn non_macos_execution_refuses_to_create_a_validation_claim() {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    let output = Command::new("python3")
+        .args(["scripts/validate_macos.py", "--profile", "quick"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(64));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("refusing to claim Apple Silicon validation")
+    );
+}
+
+#[test]
+fn unsupported_classifier_is_explicit_and_does_not_hide_other_failures() {
+    let script = r#"
+import importlib.util
+import sys
+spec = importlib.util.spec_from_file_location('validation', 'scripts/validate_macos.py')
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+assert module.unsupported_text('backend is unsupported: BF16 pipeline unavailable')
+assert module.unsupported_text('Metal is only available on macOS')
+assert not module.unsupported_text('validation mismatch: max absolute error')
+"#;
+    let output = Command::new("python3")
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
