@@ -62,3 +62,26 @@ M=7, N=9, K=35, covering odd packing and a partial block32.
 This is software decode-compute and its `2*M*N*K/time` result is algorithmic/equivalent throughput.
 It is not evidence of native Apple FP4, MXFP4, or NVIDIA NVFP4 arithmetic. Real Apple Silicon
 acceptance is still outstanding.
+
+## Pinned GGML IQ2_XXS decode-compute
+
+`custom-metal-ggml-iq2-xxs-fused` consumes only complete 66-byte
+`block_iq2_xxs` blocks from the llama.cpp commit pinned in
+`FORMAT_SPECIFICATIONS.md`. Linear row-major KxN weights may end inside the
+final physical block; padded values are never included in logical work. The
+exact 256-entry grid and 128-entry sign tables used by the CPU oracle are
+uploaded as separate read-only buffers, rather than duplicated or approximated
+in shader source. The first generated block is the checked-in upstream oracle
+vector, making Metal validation cross the pinned evidence boundary.
+
+The shader decodes grid index, seven-bit sign index, four-bit group scale and
+FP16 block scale at point of use. It multiplies the result by an FP16 activation
+converted to FP32 and accumulates in FP32; it never allocates a complete
+dequantized KxN matrix. Allocation, deterministic encoded-block construction,
+table upload and CPU decode oracle construction occur before timing. Wall and
+device samples follow the common synchronized protocol.
+
+The macOS test uses M=7, N=9, K=35, exercising odd/non-tile dimensions and a
+partial final IQ block. This remains implemented/unverified until exercised on
+real Apple Silicon. Its `2*M*N*K/time` is equivalent logical decode-compute
+throughput, never native IQ2 or two-bit TOPS.
