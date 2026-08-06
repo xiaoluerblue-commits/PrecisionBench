@@ -284,6 +284,8 @@ pub enum BackendKind {
     MetalW8a8,
     /// OCP MXFP4 packed weight decode + FP16 activation + FP32 accumulation.
     MetalMxfp4,
+    /// Pinned GGML IQ2_XXS decode + FP16 activation + FP32 accumulation.
+    MetalIq2Xxs,
     /// Optional MLX framework reference (currently unavailable; see ADR 0001).
     Mlx,
 }

@@ -58,6 +58,17 @@ cargo run --release -- decode --format iq2-xxs --elements 16777216
 `decode` 只计时从已编码存储写入预分配 FP32 输出；量化、分配和验证不在样本内。
 `iq2-xxs` 精确指向 pinned GGML 66-byte/256-value block，元素数必须是 256 的倍数；
 它不是模糊的 IQ2，也不是原生两位算术声明。
+
+Pinned GGML IQ2_XXS 的自定义 Metal 融合路径不会创建完整反量化权重矩阵：
+
+```bash
+cargo run --release -- gemm --backend metal-iq2-xxs \
+  --m 256 --n 257 --k 259 --min-runs 20 --min-duration 1
+```
+
+权重以完整 66-byte block 存储，末块仅作物理 padding；grid/sign table 来自同一 pinned
+llama.cpp commit，并作为只读 Metal buffer 上传。报告中的吞吐是 logical/equivalent
+decode-compute throughput，不是 native IQ2/2-bit TOPS。
 报告分别保存逻辑元素数、packed element bytes、scale metadata bytes 和 FP32 输出
 bytes，并以 Gelement/s 表示解码速率，不称为 GEMM FLOP/s、TOPS 或物理 DRAM 带宽。
 
@@ -204,9 +215,10 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | 融合 Metal W4A16 decode-GEMM | 已实现（需在 macOS 实机验证） |
 | Metal W8A8/INT32 exact GEMM | 已实现（需在 macOS 实机验证） |
 | 融合 Metal OCP MXFP4 decode-GEMM | 已实现（需在 macOS 实机验证） |
+| 融合 Metal pinned GGML IQ2_XXS decode-GEMM | 已实现（需在 macOS 实机验证） |
 | MPS FP32 system-library baseline | 已实现（需在 macOS 实机验证） |
 | BF16 storage / FP32 compute | custom Metal conversion path 已实现，需 MSL 3.1 runtime probe，待实机验证 |
-| GGML IQ2_XXS GPU kernel | 格式已锁定；fused Metal decode-GEMM 开发中 |
+| 其他 GGUF IQ GPU kernel | 规范锁定前不实现 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |
 | CPU W4A16 / OCP MXFP4 / GGML IQ2_XXS decode-only | 已实现 |

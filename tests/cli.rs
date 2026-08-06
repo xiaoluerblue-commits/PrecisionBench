@@ -488,6 +488,32 @@ fn explicit_mxfp4_metal_is_structurally_unsupported_off_macos() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn explicit_iq2_xxs_metal_is_structurally_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "metal-iq2-xxs",
+            "--m",
+            "7",
+            "--n",
+            "9",
+            "--k",
+            "35",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("GGML IQ2_XXS decode-compute is only available on macOS"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn explicit_metal_fp16_is_reported_as_unsupported_off_macos() {
     let output = binary()
         .args([
