@@ -6,7 +6,8 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 
 1. `docs/DESIGN.md` — benchmark taxonomy, timing, statistics, validation, and reporting contract.
 2. `docs/ROADMAP.md` — phased implementation and acceptance gates.
-3. `README.md` — current user-visible support; keep it honest.
+3. `docs/COMPLETION_AUDIT.md` — implementation versus local, compile-only, and real-device evidence.
+4. `README.md` — current user-visible support; keep it honest.
 
 ## Repository map
 
@@ -33,7 +34,8 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 `cpu-reference` is a deliberately simple FP32 correctness baseline. macOS also has
 an Accelerate CBLAS SGEMM backend; call it a system-library CPU path, never a direct
 AMX measurement. MPS FP32 and custom Metal FP32, FP16-product/FP32-accumulate,
-BF16-storage/FP32-compute, W8A8/INT32, W4A16, and OCP MXFP4 paths are implemented
-but still require real Apple Silicon validation. CPU decode references cover W4A16,
-OCP MXFP4, and the pinned GGML IQ2_XXS layout. Treat all custom low-bit Metal paths
-as software decode-compute unless independently demonstrated otherwise.
+BF16-storage/FP32-compute, W8A8/INT32, W4A16, OCP MXFP4, and pinned GGML
+IQ2_XXS/IQ3_XXS paths are implemented but still require real Apple Silicon validation.
+CPU decode references cover W4A16, OCP MXFP4, IQ2_XXS, and IQ3_XXS; CPU W8A16 is
+also an implemented software decode-compute GEMM reference. Treat all custom low-bit
+Metal paths as software decode-compute unless independently demonstrated otherwise.

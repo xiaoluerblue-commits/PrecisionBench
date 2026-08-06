@@ -2,7 +2,11 @@
 
 PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
 
-项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32、FP16、W8A8/INT32 GEMM 和融合 W4A16 decode-GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；其他低比特 kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
+项目当前提供可移植 CPU reference、CPU W8A16、Accelerate SGEMM、MPS FP32，以及
+可审计的标准精度和 W8A8/W4A16/MXFP4/pinned IQ2_XXS/IQ3_XXS 自定义 Metal
+路径。所有 Apple-only 路径目前只有 Apple target 编译证据，仍需真实 Apple Silicon
+验收；Metal kernel 是研究基线，不代表 MPS、原生低比特指令或 Apple GPU 峰值。逐项
+完成度和证据边界见 [完成审计](docs/COMPLETION_AUDIT.md)。
 
 ## 快速开始
 
@@ -254,6 +258,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | Metal W8A8/INT32 exact GEMM | 已实现（需在 macOS 实机验证） |
 | 融合 Metal OCP MXFP4 decode-GEMM | 已实现（需在 macOS 实机验证） |
 | 融合 Metal pinned GGML IQ2_XXS decode-GEMM | 已实现（需在 macOS 实机验证） |
+| 融合 Metal pinned GGML IQ3_XXS decode-GEMM | 已实现（需在 macOS 实机验证） |
 | MPS FP32 system-library baseline | 已实现（需在 macOS 实机验证） |
 | BF16 storage / FP32 compute | custom Metal conversion path 已实现，需 MSL 3.1 runtime probe，待实机验证 |
 | 其他 GGUF IQ GPU kernel | 规范锁定前不实现 |
