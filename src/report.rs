@@ -449,6 +449,7 @@ mod tests {
                 name: "accelerate-sgemm",
                 device: "CPU/system-library",
                 storage_datatype: "FP32",
+                activation_datatype: "FP32",
                 compute_datatype: "FP32",
                 accumulator_datatype: "FP32",
                 execution_mode: "library",
