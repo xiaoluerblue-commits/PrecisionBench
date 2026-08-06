@@ -50,20 +50,61 @@ This implementation is a CPU correctness/decode reference. It is not a claim of 
 native MXFP4 instruction path and its throughput must not be labeled native FP4
 TOPS.
 
-## GGUF IQ2/IQ3 decision
+## GGML IQ2_XXS
 
-Phase 4 does not yet implement an IQ codec. Names such as `IQ2` and `IQ3` are not
-complete formats: llama.cpp/GGUF defines concrete variants including `IQ2_XXS`,
-`IQ2_XS`, `IQ3_XXS`, and `IQ3_S`, with variant-specific block structures, grids,
-signs and scale metadata.
+The CPU decode reference is pinned to `GGML_TYPE_IQ2_XXS` at official
+ggml-org/llama.cpp commit
+`c8e03ce8122b7af76f836d53efde6df1ce5ec437`. It does not mean generic `IQ2`,
+and it does not claim a native two-bit arithmetic path.
 
-Implementing one from a textual summary or inventing a synthetic codebook would
-violate the project's reporting contract. Each variant is therefore returned as
-structured `unsupported` until all of the following are committed together:
+The authoritative definitions at that commit are:
 
-- a pinned llama.cpp commit and GGML type name;
-- the exact C block structure, byte layout, block element count and lookup tables;
-- trusted pack/dequant test vectors produced by that pinned implementation;
-- license/provenance review for copied lookup tables.
+- `ggml/src/ggml-common.h`: `QK_K`, `block_iq2_xxs`, `kmask_iq2xs`,
+  `ksigns_iq2xs`, and `iq2xxs_grid`;
+- `ggml/src/ggml-quants.c`: generic `dequantize_row_iq2_xxs`;
+- `ggml/include/ggml.h`: enum value `GGML_TYPE_IQ2_XXS`.
 
-This is a deliberate specification gate, not a hardware capability statement.
+The serialized block contains 256 values in 66 little-endian bytes:
+
+```text
+offset  size  field
+0       2     IEEE-754 binary16 super-block scale d
+2       64    uint16 little-endian qs[32]
+```
+
+Each consecutive four `qs` words describes 32 outputs. Viewed as eight bytes,
+bytes 0..3 select four eight-element entries from the 256-entry `iq2xxs_grid`.
+Bytes 4..7 form a little-endian metadata word: four seven-bit indices select
+sign masks at bit offsets 0, 7, 14 and 21; bits 28..31 encode the group scale.
+For group metadata `m`, the multiplier is
+`fp16(d) * (0.5 + (m >> 28)) * 0.25`. Grid bytes have unsigned magnitudes 8, 25
+or 43, with signs applied by the selected mask.
+
+The checked-in test vector uses scale bits `0x3c00` and constructs each 8-byte
+group `g=0..7` as follows (all byte storage is little-endian):
+
+```text
+indices = [g*31, 255-g*17, g*19+7, g*29+3] modulo 256
+metadata = ((g+1) << 28)
+         | ((g*17 & 127) << 0)
+         | (((g*23+1) & 127) << 7)
+         | (((g*31+2) & 127) << 14)
+         | (((g*43+3) & 127) << 21)
+```
+
+It was passed to the pinned upstream `dequantize_row_iq2_xxs`. The resulting 256
+little-endian `f32::to_bits` words have FNV-1a-64 fingerprint
+`505fd4252d6b93d2`; selected exact words are also committed in the Rust test.
+This makes tests offline and reproducible while preserving an independent
+upstream oracle at the evidence boundary.
+
+The copied sign table and 256-entry grid remain under upstream's MIT license;
+provenance and the license notice are in `docs/THIRD_PARTY.md`.
+The test suite additionally fingerprints all 2048 little-endian grid bytes as
+FNV-1a-64 `bb4ee025b5ac6e8e` and the 128 sign bytes as
+`f19ba8f8c3292ba5`, computed independently from the pinned C arrays, so entries
+not selected by the decode vector are still evidence-locked.
+
+`IQ2_XS`, `IQ3_XXS`, and `IQ3_S` remain structured `unsupported`. They require
+their own pinned layouts, tables, license review, and upstream vectors rather
+than inheriting evidence from IQ2_XXS.

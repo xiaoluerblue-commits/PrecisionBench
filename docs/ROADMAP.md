@@ -85,7 +85,10 @@ software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待�
 
 实现状态：OCP MXFP4 v1.0 fused Metal decode-GEMM 已实现，复用 E2M1/E8M0、
 block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双计时；尚待
-真实 Apple Silicon 验证。decode-only、具体 GGUF IQ layout 和 MLX reference 仍未实现。
+真实 Apple Silicon 验证。GGML `IQ2_XXS` CPU decode reference 已锁定到 llama.cpp
+commit `c8e03ce8122b7af76f836d53efde6df1ce5ec437`，并通过该上游实现生成的离线向量逐位
+交叉验证；它尚未接入 benchmark workload。decode-only、IQ2_XXS Metal decode-GEMM
+和 MLX reference 仍未实现，其他 IQ variants 仍为 structured unsupported。
 
 ## 近期开发批次
 
