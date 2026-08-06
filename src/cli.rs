@@ -72,6 +72,7 @@ pub enum DecodeFormat {
     W4a16,
     Mxfp4,
     Iq2Xxs,
+    Iq3Xxs,
 }
 
 #[derive(Clone, Debug, Args)]

@@ -11,6 +11,9 @@ use std::fmt;
 pub const IQ2_XXS_QK: usize = 256;
 pub const IQ2_XXS_BLOCK_BYTES: usize = 66;
 pub const IQ2_XXS_UPSTREAM_COMMIT: &str = "c8e03ce8122b7af76f836d53efde6df1ce5ec437";
+pub const IQ3_XXS_QK: usize = 256;
+pub const IQ3_XXS_BLOCK_BYTES: usize = 98;
+pub const IQ3_XXS_UPSTREAM_COMMIT: &str = IQ2_XXS_UPSTREAM_COMMIT;
 
 /// GGUF importance-quantization names considered by Phase 4.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,13 +38,16 @@ pub struct IqFormatSupport {
 pub type UnsupportedFormat = IqFormatSupport;
 
 pub fn iq_reference_support(format: IqFormat) -> IqFormatSupport {
-    if format == IqFormat::Iq2Xxs {
+    if matches!(format, IqFormat::Iq2Xxs | IqFormat::Iq3Xxs) {
         IqFormatSupport {
             format,
             supported: true,
             reason: "CPU decode reference pinned to a specific llama.cpp implementation",
             required_evidence: "satisfied: layout, tables, license, and upstream-generated vector",
-            upstream_commit: Some(IQ2_XXS_UPSTREAM_COMMIT),
+            upstream_commit: Some(match format {
+                IqFormat::Iq3Xxs => IQ3_XXS_UPSTREAM_COMMIT,
+                _ => IQ2_XXS_UPSTREAM_COMMIT,
+            }),
         }
     } else {
         IqFormatSupport {
@@ -52,6 +58,123 @@ pub fn iq_reference_support(format: IqFormat) -> IqFormatSupport {
             upstream_commit: None,
         }
     }
+}
+
+/// One serialized little-endian GGML `block_iq3_xxs` (256 values, 98 bytes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Iq3XxsBlock {
+    scale_bits: u16,
+    qs: [u8; 96],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Iq3XxsTensor {
+    encoded: Vec<u8>,
+}
+
+impl Iq3XxsTensor {
+    pub fn from_bytes(encoded: Vec<u8>) -> Result<Self, Iq3XxsError> {
+        if encoded.is_empty() || !encoded.len().is_multiple_of(IQ3_XXS_BLOCK_BYTES) {
+            return Err(Iq3XxsError::InvalidTensorLength {
+                actual: encoded.len(),
+            });
+        }
+        Ok(Self { encoded })
+    }
+    pub fn encoded(&self) -> &[u8] {
+        &self.encoded
+    }
+    pub fn logical_elements(&self) -> usize {
+        self.encoded.len() / IQ3_XXS_BLOCK_BYTES * IQ3_XXS_QK
+    }
+    pub fn decode_into(&self, output: &mut [f32]) -> Result<(), Iq3XxsError> {
+        let expected = self.logical_elements();
+        if output.len() != expected {
+            return Err(Iq3XxsError::InvalidOutputLength {
+                actual: output.len(),
+                expected,
+            });
+        }
+        for (bytes, decoded) in self
+            .encoded
+            .chunks_exact(IQ3_XXS_BLOCK_BYTES)
+            .zip(output.chunks_exact_mut(IQ3_XXS_QK))
+        {
+            decoded.copy_from_slice(&Iq3XxsBlock::from_bytes(bytes)?.dequantize());
+        }
+        Ok(())
+    }
+}
+
+impl Iq3XxsBlock {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Iq3XxsError> {
+        if bytes.len() != IQ3_XXS_BLOCK_BYTES {
+            return Err(Iq3XxsError::InvalidBlockLength {
+                actual: bytes.len(),
+            });
+        }
+        let mut qs = [0; 96];
+        qs.copy_from_slice(&bytes[2..]);
+        Ok(Self {
+            scale_bits: u16::from_le_bytes([bytes[0], bytes[1]]),
+            qs,
+        })
+    }
+    pub fn to_bytes(&self) -> [u8; IQ3_XXS_BLOCK_BYTES] {
+        let mut bytes = [0; IQ3_XXS_BLOCK_BYTES];
+        bytes[..2].copy_from_slice(&self.scale_bits.to_le_bytes());
+        bytes[2..].copy_from_slice(&self.qs);
+        bytes
+    }
+    /// Decode exactly as pinned llama.cpp's generic `dequantize_row_iq3_xxs`.
+    pub fn dequantize(&self) -> [f32; IQ3_XXS_QK] {
+        let d = f16::from_bits(self.scale_bits).to_f32();
+        let mut output = [0.0; IQ3_XXS_QK];
+        for group in 0..8 {
+            let metadata_offset = 64 + group * 4;
+            let metadata = u32::from_le_bytes(
+                self.qs[metadata_offset..metadata_offset + 4]
+                    .try_into()
+                    .unwrap(),
+            );
+            let scale = d * (0.5 + (metadata >> 28) as f32) * 0.5;
+            for lane in 0..4 {
+                let signs = IQ2_XS_SIGNS[((metadata >> (7 * lane)) & 127) as usize];
+                let grid1 = IQ3_XXS_GRID[self.qs[group * 8 + lane * 2] as usize].to_le_bytes();
+                let grid2 = IQ3_XXS_GRID[self.qs[group * 8 + lane * 2 + 1] as usize].to_le_bytes();
+                let base = group * 32 + lane * 8;
+                for element in 0..4 {
+                    output[base + element] = scale
+                        * f32::from(grid1[element])
+                        * if signs & (1 << element) != 0 {
+                            -1.0
+                        } else {
+                            1.0
+                        };
+                    output[base + element + 4] = scale
+                        * f32::from(grid2[element])
+                        * if signs & (1 << (element + 4)) != 0 {
+                            -1.0
+                        } else {
+                            1.0
+                        };
+                }
+            }
+        }
+        output
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Iq3XxsError {
+    #[error("IQ3_XXS block must contain {IQ3_XXS_BLOCK_BYTES} bytes, got {actual}")]
+    InvalidBlockLength { actual: usize },
+    #[error(
+        "IQ3_XXS tensor must contain a non-zero whole number of {IQ3_XXS_BLOCK_BYTES}-byte blocks, got {actual} bytes"
+    )]
+    InvalidTensorLength { actual: usize },
+    #[error("IQ3_XXS output contains {actual} elements, expected {expected}")]
+    InvalidOutputLength { actual: usize, expected: usize },
 }
 
 /// One serialized little-endian GGML `block_iq2_xxs` (256 values, 66 bytes).
@@ -271,6 +394,45 @@ const fn decode_grid() -> [u64; 256] {
 
 const IQ2_XXS_GRID: [u64; 256] = decode_grid();
 
+// Each eight hex digits encode one pinned upstream uint32_t constant.
+const IQ3_XXS_GRID_HEX: &str = concat!(
+    "04040404040404140404042404040c0c04040c1c04040c3e040414040404141404041c0c0404241404043e1c04043e2c040c040c040c041c040c0c04040c0c14",
+    "040c140c040c142c040c1c04040c1c14040c240c040c2c24040c3e0404140404041404140414042404140c0c041414040414141404141c0c04141c1c04141c3e",
+    "04142c0c04142c3e04143e2c041c040c041c043e041c0c04041c0c14041c142c041c3e0404240c1c04241c3e0424242404242c3e04243e1c04243e2c042c040c",
+    "042c043e042c1c14042c2c1404341c2c04343424043e0c04043e0c24043e0c34043e241c043e340c0c04040c0c04041c0c040c040c040c140c04140c0c04141c",
+    "0c041c040c041c140c041c240c04243e0c042c040c0c04040c0c04140c0c0c0c0c0c14040c0c14140c14040c0c14041c0c140c040c140c140c14140c0c141c04",
+    "0c143e140c1c04040c1c04140c1c14040c1c1c0c0c1c24340c1c34340c24040c0c24042c0c242c040c2c14040c2c14240c2c24340c2c3e0c0c34042c0c3e1414",
+    "0c3e2404140404041404041414040c0c14040c1c14041404140414141404143414041c0c14042414140c040c140c041c140c042c140c0c04140c0c14140c140c14",
+    "0c1c04140c341c140c343e140c3e04141404041414041414140c0c14140c3e141414041414141414141c3e1414240414142c2c141c040c141c0c04141c0c24141c",
+    "3e04141c3e2414241c2c14242c1c142c041c142c143e142c240c142c3e24143e040c143e041c143e0c34143e242c1c04040c1c040c041c040c141c04140c1c0414",
+    "1c1c042c041c04342c1c043e141c0c04041c0c04141c0c14041c0c1c0c1c0c24241c0c24341c14040c1c14041c1c140c041c14142c1c142c141c143e141c1c0c",
+    "0c1c1c1c1c1c241c041c24243e1c243e141c2c04041c2c04341c2c14141c2c2c2c1c340c241c341c341c34341c1c3e1c1c1c3e34042404042424040c3e24041c",
+    "2c24041c3e24042c1c24042c3e240c3e242414140424141c3e241424042414340424143434241c043e241c242c2424042424242c0c24243424242c142c242c241c",
+    "242c3e04243e042c243e0c04243e0c14243e1c042c040c142c04240c2c043e042c0c04042c0c04342c0c14342c0c2c2c2c140c242c141c142c143e142c1c0414",
+    "2c1c2c1c2c240c042c24141c2c24143e2c243e142c2c04142c2c1c0c2c342c042c3e14242c3e241434041424340424243404243434043424340c140c340c340c34",
+    "140c3e34143424341c1c04341c1c3434242424342c042c342c2c1434341c1c343e041c343e140c3e04041c3e04042c3e04043e3e040c043e041c143e042c143e",
+    "0c14343e0c24043e140c143e14242c3e142c143e1c04043e1c0c2c3e1c1c1c3e1c34043e24140c3e24240c3e2c04043e2c04143e2c14243e341c04"
+);
+
+const fn decode_iq3_grid() -> [u32; 256] {
+    let bytes = IQ3_XXS_GRID_HEX.as_bytes();
+    let mut grid = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut value = 0;
+        let mut digit = 0;
+        while digit < 8 {
+            value = (value << 4) | hex_nibble(bytes[i * 8 + digit]) as u32;
+            digit += 1;
+        }
+        grid[i] = value;
+        i += 1;
+    }
+    grid
+}
+
+const IQ3_XXS_GRID: [u32; 256] = decode_iq3_grid();
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,7 +442,10 @@ mod tests {
         let pinned = iq_reference_support(IqFormat::Iq2Xxs);
         assert!(pinned.supported);
         assert_eq!(pinned.upstream_commit, Some(IQ2_XXS_UPSTREAM_COMMIT));
-        for format in [IqFormat::Iq2Xs, IqFormat::Iq3Xxs, IqFormat::Iq3S] {
+        let iq3 = iq_reference_support(IqFormat::Iq3Xxs);
+        assert!(iq3.supported);
+        assert_eq!(iq3.upstream_commit, Some(IQ3_XXS_UPSTREAM_COMMIT));
+        for format in [IqFormat::Iq2Xs, IqFormat::Iq3S] {
             let support = iq_reference_support(format);
             assert!(!support.supported);
             assert!(support.required_evidence.contains("test vectors"));
@@ -397,5 +562,69 @@ mod tests {
             signs_fingerprint = signs_fingerprint.wrapping_mul(0x100000001b3);
         }
         assert_eq!(signs_fingerprint, 0xf19ba8f8c3292ba5);
+    }
+
+    #[test]
+    fn iq3_matches_pinned_upstream_vector_bit_for_bit() {
+        // Generated by linking the pinned commit's real dequantize_row_iq3_xxs.
+        let hex = "003c03284d7297bce10620456a8fb4d9fe233d6287acd1f61b405a7fa4c9ee13385d779cc1e60b30557a94b9de03284d7297b1d6fb20456a8fb4cef3183d6287acd180806010114cc825a217303b33e39740c4aeff55557a476be605af7077d11686";
+        let mut bytes = [0; IQ3_XXS_BLOCK_BYTES];
+        for (index, pair) in hex.as_bytes().chunks_exact(2).enumerate() {
+            bytes[index] = (hex_nibble(pair[0]) << 4 | hex_nibble(pair[1])) as u8;
+        }
+        let block = Iq3XxsBlock::from_bytes(&bytes).unwrap();
+        assert_eq!(block.to_bytes(), bytes);
+        let output = block.dequantize();
+        let mut fingerprint = 0xcbf29ce484222325_u64;
+        for value in output {
+            for byte in value.to_bits().to_le_bytes() {
+                fingerprint ^= u64::from(byte);
+                fingerprint = fingerprint.wrapping_mul(0x100000001b3);
+            }
+        }
+        assert_eq!(fingerprint, 0xc252cdfdc103847a);
+        for (index, bits) in [
+            (0, 0x41100000),
+            (7, 0x40400000),
+            (32, 0xc1700000),
+            (64, 0x420c0000),
+            (127, 0xc1d80000),
+            (255, 0x433b0000),
+        ] {
+            assert_eq!(output[index].to_bits(), bits, "output index {index}");
+        }
+    }
+
+    #[test]
+    fn iq3_tensor_decodes_odd_complete_block_count_into_preallocated_output() {
+        let mut encoded = vec![0; IQ3_XXS_BLOCK_BYTES * 3];
+        for (block, bytes) in encoded.chunks_exact_mut(IQ3_XXS_BLOCK_BYTES).enumerate() {
+            bytes[..2].copy_from_slice(&f16::from_f32((block + 1) as f32).to_bits().to_le_bytes());
+            for (index, byte) in bytes[2..].iter_mut().enumerate() {
+                *byte = (block * 61 + index) as u8;
+            }
+        }
+        let tensor = Iq3XxsTensor::from_bytes(encoded).unwrap();
+        let mut output = vec![0.0; 3 * IQ3_XXS_QK];
+        tensor.decode_into(&mut output).unwrap();
+        assert_eq!(tensor.logical_elements(), output.len());
+        assert!(Iq3XxsTensor::from_bytes(vec![0; IQ3_XXS_BLOCK_BYTES * 3 - 1]).is_err());
+        assert!(
+            tensor
+                .decode_into(&mut output[..3 * IQ3_XXS_QK - 1])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn iq3_copied_grid_matches_full_upstream_table_fingerprint() {
+        let mut fingerprint = 0xcbf29ce484222325_u64;
+        for entry in IQ3_XXS_GRID {
+            for byte in entry.to_le_bytes() {
+                fingerprint ^= u64::from(byte);
+                fingerprint = fingerprint.wrapping_mul(0x100000001b3);
+            }
+        }
+        assert_eq!(fingerprint, 0xdfa5dc83d6a155d5);
     }
 }

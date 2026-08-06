@@ -119,6 +119,25 @@ FNV-1a-64 `bb4ee025b5ac6e8e` and the 128 sign bytes as
 `f19ba8f8c3292ba5`, computed independently from the pinned C arrays, so entries
 not selected by the decode vector are still evidence-locked.
 
-`IQ2_XS`, `IQ3_XXS`, and `IQ3_S` remain structured `unsupported`. They require
-their own pinned layouts, tables, license review, and upstream vectors rather
-than inheriting evidence from IQ2_XXS.
+## GGML IQ3_XXS
+
+The CPU decoder is pinned to `GGML_TYPE_IQ3_XXS` at the same llama.cpp commit
+`c8e03ce8122b7af76f836d53efde6df1ce5ec437`. A block contains 256 values in
+98 bytes: little-endian FP16 `d`, followed by `qs[96]`. `qs[0..64]` contains
+eight byte-sized indices per 32 outputs into the 256-entry `iq3xxs_grid`; each
+grid entry supplies four unsigned magnitudes. `qs[64..96]` contains one
+little-endian metadata u32 per 32 outputs. Its four seven-bit sign indices use
+the shared `ksigns_iq2xs`; bits 28..31 select multiplier
+`fp16(d) * (0.5 + high_nibble) * 0.5`.
+
+The offline vector uses `d=1`, deterministic grid indices
+`group*29 + lane*37 + 3 (mod 256)`, and the documented IQ sign/group-scale
+metadata recipe. It was decoded by the pinned upstream
+`dequantize_row_iq3_xxs`; its 256 little-endian FP32 words have FNV-1a-64
+fingerprint `c252cdfdc103847a`, with selected exact words checked in tests.
+The complete copied grid's 1024 little-endian bytes have FNV-1a-64 fingerprint
+`dfa5dc83d6a155d5`. This is software decode-only
+and makes no native 3-bit arithmetic or TOPS claim.
+
+`IQ2_XS` and `IQ3_S` remain structured `unsupported`; each requires its own
+pinned layout, tables, license review, and upstream vector.

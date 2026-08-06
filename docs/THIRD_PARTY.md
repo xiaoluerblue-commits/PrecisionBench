@@ -1,9 +1,9 @@
 # Third-party notices
 
-## ggml / llama.cpp IQ2_XXS tables
+## ggml / llama.cpp IQ2_XXS and IQ3_XXS tables
 
-PrecisionBench's `src/format/iq.rs` contains the `ksigns_iq2xs` and
-`iq2xxs_grid` data derived from:
+PrecisionBench's `src/format/iq.rs` contains the `ksigns_iq2xs`,
+`iq2xxs_grid`, and `iq3xxs_grid` data derived from:
 
 - project: ggml-org/llama.cpp, <https://github.com/ggml-org/llama.cpp>;
 - commit: `c8e03ce8122b7af76f836d53efde6df1ce5ec437`;
