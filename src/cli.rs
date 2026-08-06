@@ -115,7 +115,7 @@ pub enum BandwidthOperation {
 pub enum BandwidthBackendKind {
     Auto,
     CpuReference,
-    /// Metal blit copy (macOS only; currently supports `--operation copy`).
+    /// Metal compute read/write and blit copy (macOS only).
     Metal,
 }
 

@@ -26,6 +26,7 @@ pub enum Error {
         reason: &'static str,
     },
     #[error("bandwidth backend {backend:?} is unsupported: {reason}")]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     UnsupportedBandwidthBackend {
         backend: crate::cli::BandwidthBackendKind,
         reason: &'static str,
