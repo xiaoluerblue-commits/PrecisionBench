@@ -12,6 +12,11 @@ impl CpuReference {
         })
     }
 
+    #[cfg(test)]
+    fn from_data(data: GemmData) -> Self {
+        Self { data }
+    }
+
     #[inline(never)]
     fn multiply(&mut self) {
         let shape = self.data.shape();
@@ -52,5 +57,37 @@ impl GemmBackend for CpuReference {
 
     fn validate(&self) -> Result<Validation> {
         self.data.validate()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::data::validate_special_output;
+
+    #[test]
+    fn fp32_special_values_propagate_on_odd_small_matrix_outside_benchmarking() {
+        let shape = GemmShape { m: 5, n: 5, k: 3 };
+        let a = [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::MAX,
+            -f32::MAX,
+        ]
+        .into_iter()
+        .flat_map(|value| [value, 0.0, 0.0])
+        .collect();
+        let b = vec![
+            1.0, -1.0, 2.0, -2.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+        ];
+        let data = GemmData::from_inputs(shape, a, b).unwrap();
+        let expected = data.reference_output_f32();
+        let mut backend = CpuReference::from_data(data);
+        backend.multiply();
+        validate_special_output(&expected, backend.data.output(), 0.0, 0.0, false).unwrap();
+        assert!(expected.iter().any(|value| value.is_nan()));
+        assert!(expected.iter().any(|value| value.is_infinite()));
+        assert_eq!(expected[3 * shape.n + 4].to_bits(), 0.0_f32.to_bits());
     }
 }

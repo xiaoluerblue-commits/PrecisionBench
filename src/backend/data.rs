@@ -46,6 +46,37 @@ impl GemmData {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn from_inputs(shape: GemmShape, a: Vec<f32>, b: Vec<f32>) -> Result<Self> {
+        let a_len = checked_elements(shape.m, shape.k)?;
+        let b_len = checked_elements(shape.k, shape.n)?;
+        if a.len() != a_len || b.len() != b_len {
+            return Err(Error::InvalidConfiguration(
+                "explicit GEMM input lengths do not match shape".into(),
+            ));
+        }
+        Ok(Self {
+            shape,
+            a,
+            b,
+            c: vec![0.0; checked_elements(shape.m, shape.n)?],
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reference_output_f32(&self) -> Vec<f32> {
+        let mut output = vec![0.0_f32; self.shape.m * self.shape.n];
+        for row in 0..self.shape.m {
+            for inner in 0..self.shape.k {
+                for column in 0..self.shape.n {
+                    output[row * self.shape.n + column] +=
+                        self.a[row * self.shape.k + inner] * self.b[inner * self.shape.n + column];
+                }
+            }
+        }
+        output
+    }
+
     pub fn shape(&self) -> GemmShape {
         self.shape
     }
@@ -121,6 +152,58 @@ impl GemmData {
     }
 }
 
+/// Validate deterministic correctness vectors containing IEEE special values.
+/// This helper is intentionally test-only: special values never enter timed
+/// performance samples or influence normal benchmark tolerances.
+#[cfg(test)]
+pub(crate) fn validate_special_output(
+    expected: &[f32],
+    actual: &[f32],
+    relative_tolerance: f64,
+    absolute_tolerance: f64,
+    require_zero_sign: bool,
+) -> Result<Validation> {
+    if expected.len() != actual.len() || expected.is_empty() {
+        return Err(Error::Validation(
+            "special-value output length mismatch".into(),
+        ));
+    }
+    let mut max_abs = 0.0_f64;
+    let mut max_rel = 0.0_f64;
+    let mut squared = 0.0_f64;
+    for (index, (&expected, &actual)) in expected.iter().zip(actual).enumerate() {
+        let valid = if expected.is_nan() {
+            actual.is_nan()
+        } else if expected.is_infinite() {
+            actual.is_infinite() && expected.is_sign_negative() == actual.is_sign_negative()
+        } else if expected == 0.0 && require_zero_sign {
+            actual == 0.0 && expected.to_bits() == actual.to_bits()
+        } else if actual.is_finite() {
+            let absolute = f64::from((actual - expected).abs());
+            let relative = absolute / f64::from(expected.abs()).max(1.0e-12);
+            max_abs = max_abs.max(absolute);
+            max_rel = max_rel.max(relative);
+            squared += absolute * absolute;
+            absolute <= absolute_tolerance || relative <= relative_tolerance
+        } else {
+            false
+        };
+        if !valid {
+            return Err(Error::Validation(format!(
+                "special-value mismatch at {index}: expected {expected:?} ({:#010x}), actual {actual:?} ({:#010x})",
+                expected.to_bits(),
+                actual.to_bits()
+            )));
+        }
+    }
+    Ok(Validation {
+        checked_elements: expected.len(),
+        max_absolute_error: max_abs,
+        max_relative_error: max_rel,
+        rmse: (squared / expected.len() as f64).sqrt(),
+    })
+}
+
 fn checked_elements(rows: usize, columns: usize) -> Result<usize> {
     rows.checked_mul(columns).ok_or(Error::DimensionOverflow)
 }
@@ -152,5 +235,33 @@ mod tests {
                 .chain(b)
                 .all(|&value| half::bf16::from_f32(value).to_f32().to_bits() == value.to_bits())
         );
+    }
+
+    #[test]
+    fn special_comparison_distinguishes_nan_infinity_sign_and_signed_zero() {
+        let expected = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -0.0, 3.0];
+        validate_special_output(&expected, &expected, 0.0, 0.0, true).unwrap();
+        assert!(
+            validate_special_output(&[f32::INFINITY], &[f32::NEG_INFINITY], 0.0, 0.0, true)
+                .is_err()
+        );
+        assert!(validate_special_output(&[-0.0], &[0.0], 0.0, 0.0, true).is_err());
+        assert!(
+            validate_special_output(&[f32::NAN], &[f32::from_bits(0x7fc0_1234)], 0.0, 0.0, true)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn fp16_and_bf16_conversion_oracles_preserve_special_classes() {
+        let values = [0.0, -0.0, f32::INFINITY, f32::NEG_INFINITY, f32::NAN];
+        for converted in [
+            values.map(|value| half::f16::from_f32(value).to_f32()),
+            values.map(|value| half::bf16::from_f32(value).to_f32()),
+        ] {
+            validate_special_output(&values, &converted, 0.0, 0.0, true).unwrap();
+        }
+        assert_eq!(half::f16::from_f32(65_504.0).to_f32(), 65_504.0);
+        assert_eq!(half::bf16::from_f32(f32::MAX).to_f32(), f32::INFINITY);
     }
 }

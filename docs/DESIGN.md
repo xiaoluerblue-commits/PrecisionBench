@@ -127,6 +127,24 @@ scope、backend 和 datatype，现有 kernel-GEMM `compare` 必须拒绝该报�
 
 大型矩阵可以采用确定性的抽样验证，但每个 kernel 必须有完整的小矩阵测试。
 
+### 6.1 标准浮点特殊值策略
+
+性能 benchmark 的随机输入只生成有限普通值；零、极值、NaN 与正负无穷只进入独立、
+确定性、计时区域外的 correctness case，不得污染 latency 样本或用于调整常规容差。
+FP32、FP16 storage/product 和 BF16-storage/FP32-compute 分别使用其已声明的转换与运算
+顺序产生 reference：
+
+- 预期 NaN 时只要求实际值为 NaN，不锁定 payload、quiet/signaling bit 或符号；
+- 预期正负无穷时要求实际值也是相同符号的无穷；有限溢出到无穷按同一规则验证；
+- 预期有限非零值仍使用该路径既有的固定绝对/相对容差，不因特殊值 case 放宽；
+- signed zero 在独立转换 case 中按 bit 精确验证。GEMM 从 `+0` accumulator 开始并按
+  指定循环顺序 reference，因此只在构造结果符号不含歧义时按 bit 断言；一般混合
+  GEMM case 对零只要求数值为零；
+- NaN/Inf propagation 以声明的数据转换、乘法/`fma` 和累加顺序的 reference 结果为准，
+  不假设不同重排或库实现具有相同 NaN payload。
+
+特殊值 correctness 失败必须使对应测试/平台验收失败，但不生成性能结果。
+
 ## 7. 格式定义
 
 - `FP16` 必须注明 FP16 或 FP32 accumulator。
