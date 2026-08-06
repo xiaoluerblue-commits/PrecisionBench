@@ -6,7 +6,9 @@ use crate::{
     benchmark::statistics::Statistics,
     cli::{DecodeArgs, DecodeFormat},
     error::{Error, Result},
-    format::{ErrorMetrics, MxFp4Tensor, W4A16Weights},
+    format::{
+        ErrorMetrics, IQ2_XXS_BLOCK_BYTES, IQ2_XXS_QK, Iq2XxsTensor, MxFp4Tensor, W4A16Weights,
+    },
     hardware::HardwareInfo,
     report::ReportMetadata,
 };
@@ -79,6 +81,41 @@ impl Decoder for MxDecoder {
     }
 }
 
+struct Iq2XxsDecoder(Iq2XxsTensor);
+
+impl Decoder for Iq2XxsDecoder {
+    fn decode(
+        &self,
+        output: &mut [f32],
+    ) -> std::result::Result<(), crate::format::QuantizationError> {
+        self.0
+            .decode_into(output)
+            .map_err(|_| crate::format::QuantizationError::Length {
+                name: "IQ2_XXS decode output",
+                actual: output.len(),
+                expected: self.0.logical_elements(),
+            })
+    }
+    fn storage_bytes(&self) -> usize {
+        self.0.encoded().len()
+    }
+    fn metadata_bytes(&self) -> usize {
+        0
+    }
+    fn descriptor(&self) -> DecodeBackend {
+        DecodeBackend {
+            name: "cpu-ggml-iq2-xxs-decode-reference",
+            device: "CPU",
+            storage_datatype: "GGML IQ2_XXS at llama.cpp c8e03ce8122b7af76f836d53efde6df1ce5ec437",
+            output_datatype: "FP32",
+            execution_mode: "software-codebook-sign-scale-decode",
+            timing_scope: "synchronized-wall; decode complete 66-byte blocks into preallocated FP32 output",
+            scale_layout: "FP16 d and sign/group-scale metadata embedded in each 66-byte block",
+            zero_point: 0,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct DecodeReport {
     metadata: ReportMetadata,
@@ -145,6 +182,12 @@ fn measure(args: DecodeArgs) -> Result<DecodeReport> {
             args.max_runs, args.min_runs
         )));
     }
+    if args.format == DecodeFormat::Iq2Xxs && !args.elements.is_multiple_of(IQ2_XXS_QK) {
+        return Err(Error::InvalidConfiguration(format!(
+            "IQ2_XXS elements ({}) must be a multiple of its {IQ2_XXS_QK}-element block",
+            args.elements
+        )));
+    }
     let input = deterministic_input(args.elements, args.seed);
     let decoder: Box<dyn Decoder> = match args.format {
         DecodeFormat::W4a16 => Box::new(W4Decoder(
@@ -154,6 +197,10 @@ fn measure(args: DecodeArgs) -> Result<DecodeReport> {
         DecodeFormat::Mxfp4 => Box::new(MxDecoder(
             MxFp4Tensor::quantize(&input).map_err(|error| Error::Validation(error.to_string()))?,
         )),
+        DecodeFormat::Iq2Xxs => Box::new(Iq2XxsDecoder(iq2_xxs_input(
+            args.elements / IQ2_XXS_QK,
+            args.seed,
+        )?)),
     };
     let expected = match args.format {
         DecodeFormat::W4a16 => {
@@ -164,6 +211,14 @@ fn measure(args: DecodeArgs) -> Result<DecodeReport> {
         DecodeFormat::Mxfp4 => MxFp4Tensor::quantize(&input)
             .map_err(|error| Error::Validation(error.to_string()))?
             .decode(),
+        DecodeFormat::Iq2Xxs => {
+            let tensor = iq2_xxs_input(args.elements / IQ2_XXS_QK, args.seed)?;
+            let mut expected = vec![0.0; args.elements];
+            tensor
+                .decode_into(&mut expected)
+                .map_err(|error| Error::Validation(error.to_string()))?;
+            expected
+        }
     };
     let mut output = vec![0.0_f32; args.elements];
     for _ in 0..args.warmup {
@@ -216,7 +271,7 @@ fn measure(args: DecodeArgs) -> Result<DecodeReport> {
                 .elements
                 .checked_mul(size_of::<f32>())
                 .ok_or(Error::DimensionOverflow)?,
-            byte_semantics: "encoded bytes are packed element bytes plus scale metadata; timed work reads encoded storage and writes one FP32 value per logical element; no DRAM-bandwidth claim",
+            byte_semantics: "total encoded bytes are the decoder-owned encoded storage plus separately allocated scale metadata when present; IQ2_XXS reports each complete 66-byte block as encoded storage because scale/sign/group metadata are embedded; timed work writes one FP32 value per logical element; no DRAM-bandwidth claim",
             warmup_runs: args.warmup,
             requested_min_runs: args.min_runs,
             requested_min_duration_seconds: args.min_duration,
@@ -239,6 +294,27 @@ fn measure(args: DecodeArgs) -> Result<DecodeReport> {
         samples_ms,
         sample_giga_elements_per_second: rates,
     })
+}
+
+fn iq2_xxs_input(blocks: usize, seed: u64) -> Result<Iq2XxsTensor> {
+    let capacity = blocks
+        .checked_mul(IQ2_XXS_BLOCK_BYTES)
+        .ok_or(Error::DimensionOverflow)?;
+    let mut encoded = Vec::with_capacity(capacity);
+    for block in 0..blocks {
+        // Every bit pattern in qs is a valid combination of grid indices, sign
+        // indices and group scale. Keep d finite and vary all embedded fields.
+        let scale = half::f16::from_f32(0.125 + ((block + 1) % 17) as f32 / 16.0);
+        encoded.extend_from_slice(&scale.to_bits().to_le_bytes());
+        let mut state = seed ^ (block as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for _ in 0..32 {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            encoded.extend_from_slice(&(state as u16).to_le_bytes());
+        }
+    }
+    Iq2XxsTensor::from_bytes(encoded).map_err(|error| Error::Validation(error.to_string()))
 }
 
 fn deterministic_input(elements: usize, seed: u64) -> Vec<f32> {

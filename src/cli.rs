@@ -55,6 +55,7 @@ pub struct DecodeArgs {
 pub enum DecodeFormat {
     W4a16,
     Mxfp4,
+    Iq2Xxs,
 }
 
 #[derive(Clone, Debug, Args)]
