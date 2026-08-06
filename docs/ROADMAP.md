@@ -81,7 +81,9 @@ compute/accumulation。它是 correctness/reference API，不宣称 native INT8�
 - 选择并版本锁定具体 GGUF IQ2/IQ3 layouts；
 - 定义 MXFP4-like 的元素和 scale 编码；
 - decode-only 与 decode-gemm；
-- 可选 MLX reference backend。
+- 可选 MLX reference backend：已审计 v0.32.0 API/许可证并建立 feature-gated、
+  结构化 unsupported 边界；因无稳定 C ABI，暂不绑定未经实机验证的 C++ ABI，
+  后续验收条件见 ADR 0001。
 
 完成条件：不使用模糊格式名；软件执行路径不标为 native TOPS。
 

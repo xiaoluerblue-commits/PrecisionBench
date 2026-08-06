@@ -144,6 +144,14 @@ memory-controller counter 所见的精确 DRAM 带宽。
 
 ## 支持范围
 
+### Optional MLX reference status
+
+`mlx` 是 opt-in 框架参考后端边界，默认构建不依赖 MLX。截至审计的 MLX
+v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx`（包括以
+`--features mlx` 构建）会诚实返回 `unsupported`，不会加载未经验证的 C++ ABI。
+版本锁定、量化语义、materialize/synchronize 和计时验收条件见
+[`ADR 0001`](docs/adr/0001-mlx-reference-backend.md)。
+
 | 能力 | 状态 |
 |---|---|
 | CLI、硬件摘要、Metal device/family limits | 已实现 |
