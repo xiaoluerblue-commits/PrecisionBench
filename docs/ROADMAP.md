@@ -133,7 +133,7 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 4. **end-to-end 扩展**：另行定义 GPU upload、execution、synchronization、readback 的完整计时边界；
 5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
 
-报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v5
+报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v6
 GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validation、原始样本检查，
 终端/JSON 差值）已实现。suite trend 使用通用 giga-operations 字段并显式记录 semantics
 与 unit，不再以 `gflops` 命名整数路径。

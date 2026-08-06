@@ -44,7 +44,7 @@ fn exports_versioned_raw_samples_scope_validation_and_csv() {
     );
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(json).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 5);
+    assert_eq!(report["metadata"]["schema_version"], 6);
     assert_eq!(report["workload"]["kind"], "end-to-end-cpu-gemm");
     assert_eq!(report["comparison_key"]["workload"], "end-to-end-cpu-gemm");
     assert_eq!(report["workload"]["algorithmic_operations"], 210);

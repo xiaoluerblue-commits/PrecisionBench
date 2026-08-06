@@ -214,7 +214,7 @@ memory-controller counter 所见的精确 DRAM 带宽。
 
 GEMM 可用 `--export-png run.png --png-metric operation-rate` 导出无系统字体依赖的
 逐样本派生图；也可选择 `latency`。图内保留 wall/device 图例和准确单位，原始 JSON
-样本仍是权威数据源。两个 schema-v5 GEMM/decode-GEMM 报告可严格比较：
+样本仍是权威数据源。两个 schema-v6 GEMM/decode-GEMM 报告可严格比较：
 
 ```bash
 precision-bench compare baseline.json candidate.json
@@ -233,6 +233,9 @@ device timing 会被拒绝。
   `decode-gemm`，单位为 `equivalent GFLOP/s`。
 - 延迟百分位来自未经截尾的原始样本；trimmed mean 只用于稳健均值。
 - 报告保存每轮样本、构建版本、后端、存储类型、计算类型和执行模式。
+- schema v6 的每份普通报告还保存 best-effort power source/Low Power Mode 证据；
+  Accelerate 另存调用线程 QoS，并将不可公开查询的内部线程数明确记为 unknown、线程
+  控制记为 uncontrolled。
 - 未来低比特格式会区分 storage datatype 与 executed datatype。软件解码 FP4 不会被标记成原生 FP4 TOPS。
 - GEMM 的逻辑字节数不会冒充物理 DRAM 带宽；带宽将由独立 workload 测量。
 

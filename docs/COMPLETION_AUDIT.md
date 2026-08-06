@@ -191,12 +191,12 @@ the explicitly optional MLX path remains unavailable.
    prepare/synchronize are not independent trait operations. Current constructors
    and synchronized `run` are functional, yet the stated unified lifecycle is
    not literally implemented.
-5. **Accelerate execution context metadata is absent.** Thread settings and QoS
-   requested by DESIGN section 4.2 are not serialized.
-6. **Power state is not in benchmark reports.** The macOS validation archive
-   probes `pmset`, but ordinary report `HardwareInfo` does not record plugged-in
-   or Low Power Mode state (Metal's `is_low_power` describes device character,
-   not current system power mode).
+5. **Accelerate execution-context evidence is best-effort.** Schema v6 records
+   calling-thread pthread QoS and explicitly marks internal worker count unknown
+   and control uncontrolled; no stable public Accelerate API exposes worker count/QoS.
+6. **Power state is best-effort rather than guaranteed.** Schema v6 ordinary reports
+   query current power source and Low Power Mode with public `pmset` output and preserve
+   unknown/source/reason. This does not lock power state during a run.
 7. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
    transfer/readback-inclusive GPU measurement remains undefined.
 8. **Default ranking is not a completed product surface.** Compatibility and
@@ -216,8 +216,8 @@ the explicitly optional MLX path remains unavailable.
    version the schema/migration deliberately.
 4. Define and implement standard-float zero/extreme/special-value tests, including
    expected NaN/Inf comparison behavior.
-5. Record Accelerate thread/QoS and benchmark power state, or explicitly revise
-   the corresponding DESIGN requirements through a separate design decision.
+5. Verify per-report power/QoS observations in the retained real-device archives;
+   unknown observations remain valid evidence but limit controlled comparison.
 6. Specify GPU end-to-end upload/readback timing before implementation.
 7. Keep MPS FP16, native BF16, MLX and unpinned IQ variants unsupported until
    their API/ABI/arithmetic evidence gates are independently satisfied.

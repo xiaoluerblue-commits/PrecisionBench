@@ -10,6 +10,7 @@ use crate::{
         SuiteWorkload,
     },
     error::{Error, Result},
+    hardware::HardwareInfo,
     report::{BenchmarkReport, ComparisonKey, ReportMetadata},
 };
 
@@ -18,6 +19,7 @@ const DRIFT_THRESHOLD: f64 = 0.10;
 #[derive(Debug, Serialize)]
 struct SuiteReport {
     metadata: ReportMetadata,
+    hardware: HardwareInfo,
     protocol: SuiteProtocol,
     thermal_observation: ThermalObservation,
     execution_order: Vec<ExecutionRecord>,
@@ -187,6 +189,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
     let trends = calculate_trends(&results);
     let report = SuiteReport {
         metadata: ReportMetadata::now(),
+        hardware: HardwareInfo::detect(),
         protocol: SuiteProtocol {
             workload: "configured case set; see execution_order",
             ordering: "cyclic-rotation",

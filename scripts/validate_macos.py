@@ -100,7 +100,7 @@ def environment(binary: pathlib.Path, repository: pathlib.Path) -> dict[str, obj
         "macos": ("sw_vers",),
         "chip": ("sysctl", "-n", "machdep.cpu.brand_string"),
         "memory_bytes": ("sysctl", "-n", "hw.memsize"),
-        "power": ("pmset", "-g", "batt"),
+        "archive_start_power_snapshot": ("pmset", "-g", "batt"),
         "xcode": ("xcodebuild", "-version"),
         "sdk": ("xcrun", "--sdk", "macosx", "--show-sdk-version"),
         "rustc": ("rustc", "--version", "--verbose"),
@@ -134,8 +134,11 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
     if not isinstance(samples, list) or not samples:
         return "report has no authoritative wall samples"
     metadata = report.get("metadata")
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != 5:
-        return "report schema_version is not supported schema v5"
+    if not isinstance(metadata, dict) or metadata.get("schema_version") != 6:
+        return "report schema_version is not supported schema v6"
+    context_problem = validate_execution_context(report)
+    if context_problem:
+        return context_problem
     workload = report.get("workload")
     if not isinstance(workload, dict):
         return "report workload is not an object"
@@ -165,6 +168,29 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
     return None
 
 
+def validate_execution_context(payload: dict[str, object]) -> str | None:
+    hardware = payload.get("hardware")
+    if not isinstance(hardware, dict):
+        return "report has no hardware object"
+    context = hardware.get("execution_context")
+    if not isinstance(context, dict):
+        return "report has no hardware.execution_context evidence"
+    for name in ("power_source", "low_power_mode"):
+        observation = context.get(name)
+        if not isinstance(observation, dict):
+            return f"execution context has no {name} observation"
+        status = observation.get("status")
+        if status not in ("observed", "unknown"):
+            return f"execution context {name} has invalid status"
+        if not isinstance(observation.get("source"), str) or not observation["source"]:
+            return f"execution context {name} has no evidence source"
+        if not isinstance(observation.get("reason"), str) or not observation["reason"]:
+            return f"execution context {name} has no evidence reason"
+        if status == "observed" and "value" not in observation:
+            return f"observed execution context {name} has no value"
+    return None
+
+
 def write_json(path: pathlib.Path, value: object) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -191,8 +217,13 @@ def run_case(case: Case, binary: pathlib.Path, archive: pathlib.Path, dry_run: b
     record["exit_code"] = completed.returncode
     if case.case_id == "info" and completed.returncode == 0:
         try:
-            write_json(archive / "info.json", json.loads(completed.stdout))
-            record.update(status="passed", reason="structured capability record archived")
+            info = json.loads(completed.stdout)
+            problem = validate_execution_context(info)
+            if problem:
+                record.update(status="failed", reason=problem)
+            else:
+                write_json(archive / "info.json", info)
+                record.update(status="passed", reason="structured capability and execution-context record archived")
         except json.JSONDecodeError as error:
             record.update(status="failed", reason=f"info output is not JSON: {error}")
     elif completed.returncode != 0:
