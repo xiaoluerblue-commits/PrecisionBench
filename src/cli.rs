@@ -226,7 +226,7 @@ pub struct GemmArgs {
     pub n: usize,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
     pub k: usize,
-    /// K-axis weights per FP32 scale for `metal-w4a16`.
+    /// K-axis weights per FP32 scale for group-wise W4A16 or CPU W8A16.
     #[arg(long, default_value_t = 32, value_parser = positive_usize)]
     pub group_size: usize,
     /// Minimum recorded samples. `--runs` is retained as an alias.
@@ -269,6 +269,8 @@ pub enum BackendKind {
     Auto,
     /// Deliberately simple, portable correctness baseline.
     CpuReference,
+    /// CPU software W8 storage decode + FP16 activation + FP32 GEMM reference.
+    CpuW8a16,
     /// Apple's Accelerate framework using CBLAS SGEMM.
     Accelerate,
     /// Apple's MPSMatrixMultiplication FP32 system-library GPU path.

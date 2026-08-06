@@ -109,6 +109,20 @@ packing。权重在使用点解码，与 FP16 activation 相乘并以 FP32 累�
 反量化权重矩阵。结果是 algorithmic/equivalent decode-compute throughput，绝不表示
 Apple GPU 具有原生 FP4 或 NVFP4 算术能力。
 
+可移植的 CPU W8A16 storage-decode-compute reference 可直接测量：
+
+```bash
+cargo run --release -- gemm --backend cpu-w8a16 \
+  --m 257 --n 259 --k 255 --group-size 32 \
+  --min-runs 20 --min-duration 1 --export-json w8a16.json
+```
+
+准备阶段将权重量化为 row-major signed INT8，并生成 per-column K-group FP32
+scales；activation 先物化为 FP16，输出预分配为 FP32。正式样本只包含逐元素软件解码
+到 FP32、FP16 activation 转 FP32、FP32 multiply/accumulate 与同步输出消费。量化和
+所有分配均在计时外。结果是 equivalent decode-compute GFLOP/s，绝不表示 native
+INT8 指令、INT8 TOPS 或物理内存带宽。
+
 运行可移植的 CPU streaming reference，并导出逐轮吞吐图：
 
 ```bash
@@ -225,7 +239,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |
 | CPU W4A16 / OCP MXFP4 / GGML IQ2_XXS / IQ3_XXS decode-only | 已实现 |
-| CPU W8A16 storage-decode-compute reference | 已实现（性能 CLI 待接入） |
+| CPU W8A16 storage-decode-compute GEMM backend | 已实现 |
 | 跨平台 CPU allocation-to-result end-to-end GEMM | 已实现 |
 
 ## 可复现性
