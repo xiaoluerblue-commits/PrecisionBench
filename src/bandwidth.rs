@@ -14,7 +14,7 @@ use crate::{
 const DECIMAL_GB: f64 = 1_000_000_000.0;
 
 #[derive(Debug, Serialize)]
-struct BandwidthReport {
+pub(crate) struct BandwidthReport {
     metadata: ReportMetadata,
     hardware: HardwareInfo,
     workload: BandwidthWorkload,
@@ -93,6 +93,27 @@ impl StreamingCpu {
 }
 
 pub fn run(args: BandwidthArgs) -> Result<()> {
+    let export_json = args.export_json.clone();
+    let export_csv = args.export_csv.clone();
+    let export_png = args.export_png.clone();
+    let report = measure(args)?;
+    report.print_terminal();
+    if let Some(path) = export_json {
+        report.write_json(&path)?;
+        println!("JSON report: {}", path.display());
+    }
+    if let Some(path) = export_csv {
+        report.write_csv(&path)?;
+        println!("CSV samples: {}", path.display());
+    }
+    if let Some(path) = export_png {
+        report.write_png(&path)?;
+        println!("PNG chart: {}", path.display());
+    }
+    Ok(())
+}
+
+pub(crate) fn measure(args: BandwidthArgs) -> Result<BandwidthReport> {
     validate_plan(args.min_runs, args.max_runs)?;
     let elements = args.bytes.checked_add(7).ok_or(Error::DimensionOverflow)? / 8;
     let allocated_bytes = elements.checked_mul(8).ok_or(Error::DimensionOverflow)?;
@@ -157,20 +178,7 @@ pub fn run(args: BandwidthArgs) -> Result<()> {
         sample_gb_per_second,
     };
 
-    report.print_terminal();
-    if let Some(path) = args.export_json {
-        report.write_json(&path)?;
-        println!("JSON report: {}", path.display());
-    }
-    if let Some(path) = args.export_csv {
-        report.write_csv(&path)?;
-        println!("CSV samples: {}", path.display());
-    }
-    if let Some(path) = args.export_png {
-        report.write_png(&path)?;
-        println!("PNG chart: {}", path.display());
-    }
-    Ok(())
+    Ok(report)
 }
 
 impl BandwidthReport {

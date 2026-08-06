@@ -12,6 +12,22 @@ use crate::{
 use statistics::Statistics;
 
 pub fn run_gemm(args: GemmArgs) -> Result<()> {
+    let export_json = args.export_json.clone();
+    let export_csv = args.export_csv.clone();
+    let report = measure_gemm(args)?;
+    report.print_terminal();
+    if let Some(path) = export_json {
+        report.write_json(&path)?;
+        println!("JSON report: {}", path.display());
+    }
+    if let Some(path) = export_csv {
+        report.write_csv(&path)?;
+        println!("CSV samples: {}", path.display());
+    }
+    Ok(())
+}
+
+pub(crate) fn measure_gemm(args: GemmArgs) -> Result<BenchmarkReport> {
     let shape = GemmShape {
         m: args.m,
         n: args.n,
@@ -82,16 +98,7 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
         validation,
     );
 
-    report.print_terminal();
-    if let Some(path) = args.export_json {
-        report.write_json(&path)?;
-        println!("JSON report: {}", path.display());
-    }
-    if let Some(path) = args.export_csv {
-        report.write_csv(&path)?;
-        println!("CSV samples: {}", path.display());
-    }
-    Ok(())
+    Ok(report)
 }
 
 fn operation_count(shape: GemmShape) -> Result<u128> {

@@ -132,6 +132,15 @@ MLX 等惰性或异步框架必须 materialize 输出并同步。只测 command 
 
 报告记录时间、OS、程序版本、矩阵形状、seed、供电信息（若可得）和 backend。正式跨格式 suite 应轮转执行顺序。建议接电、关闭 Low Power Mode、减少后台负载，并检查运行前后吞吐趋势。工具不能保证锁定 Apple Silicon 的频率或温度。
 
+`suite` 使用循环偏移（cyclic rotation）：第 `r` 轮从后端列表的第
+`r mod count` 项开始，完整记录实际执行序号、轮次、状态与后端。这样每个后端在
+不同顺序位置出现，减少固定顺序与温升的耦合，同时保证给定列表可复现。每个兼容
+比较键按首次和末次吞吐给出相对变化；超过 10% 只标记为潜在漂移信号，不能解释为
+温度测量。没有稳定公开 API 时温度必须记录为 `unknown`。
+
+比较兼容键严格由 workload、timing scope、backend、storage、compute 和 accumulator
+组成。任一字段不同都禁止直接排名；unsupported 是结构化 suite 结果且不终止后续项。
+
 ## 11. 报告模式
 
 JSON schema 在发布后版本化，并始终包含原始样本。终端表格只提供摘要。CSV 每行代表一个正式样本，方便外部统计。PNG 是报告的派生视图，不是数据源。

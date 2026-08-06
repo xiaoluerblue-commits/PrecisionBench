@@ -6,6 +6,7 @@ mod error;
 pub mod format;
 mod hardware;
 mod report;
+mod suite;
 
 use std::process::ExitCode;
 
@@ -32,5 +33,6 @@ fn run() -> Result<()> {
         }
         Command::Gemm(args) => benchmark::run_gemm(args),
         Command::Bandwidth(args) => bandwidth::run(args),
+        Command::Suite(args) => suite::run(args),
     }
 }

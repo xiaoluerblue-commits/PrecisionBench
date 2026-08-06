@@ -116,6 +116,95 @@ fn rejects_a_maximum_below_the_minimum() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn suite_rotates_and_keeps_unsupported_results() {
+    let directory = tempfile::tempdir().unwrap();
+    let report_path = directory.path().join("suite.json");
+    let output = binary()
+        .args([
+            "suite",
+            "--backends",
+            "cpu-reference,metal",
+            "--rounds",
+            "2",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--warmup",
+            "0",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+            "--export-json",
+        ])
+        .arg(&report_path)
+        .output()
+        .unwrap();
+    assert_success(&output.status, &output.stderr);
+    let report: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
+    assert_eq!(report["protocol"]["ordering"], "cyclic-rotation");
+    assert_eq!(report["thermal_observation"]["temperature"], "unknown");
+    assert_eq!(report["execution_order"][0]["backend"], "cpu-reference");
+    assert_eq!(report["execution_order"][1]["backend"], "metal");
+    assert_eq!(report["execution_order"][2]["backend"], "metal");
+    assert_eq!(report["execution_order"][3]["backend"], "cpu-reference");
+    assert_eq!(report["results"][1]["status"], "unsupported");
+    assert_eq!(report["results"][3]["status"], "gemm-completed");
+}
+
+#[test]
+fn suite_rotates_distinct_workloads_without_cross_ranking() {
+    let directory = tempfile::tempdir().unwrap();
+    let report_path = directory.path().join("workloads.json");
+    let output = binary()
+        .args([
+            "suite",
+            "--backends",
+            "cpu-reference",
+            "--workloads",
+            "gemm,bandwidth-read",
+            "--rounds",
+            "2",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--bandwidth-bytes",
+            "64",
+            "--warmup",
+            "0",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+            "--export-json",
+        ])
+        .arg(&report_path)
+        .output()
+        .unwrap();
+    assert_success(&output.status, &output.stderr);
+    let report: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
+    assert_eq!(report["execution_order"][0]["workload"], "gemm");
+    assert_eq!(report["execution_order"][1]["workload"], "bandwidth-read");
+    assert_eq!(report["execution_order"][2]["workload"], "bandwidth-read");
+    assert_eq!(report["execution_order"][3]["workload"], "gemm");
+    // Bandwidth is never inserted into the GEMM throughput trend/ranking collection.
+    assert_eq!(report["trends"].as_array().unwrap().len(), 1);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn explicit_accelerate_is_reported_as_unsupported_off_macos() {
     let output = binary()
         .args([
