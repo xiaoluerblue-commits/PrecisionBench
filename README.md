@@ -118,9 +118,16 @@ cargo run --release -- gemm --backend metal --m 257 --n 259 --k 255 \
   --min-runs 20 --min-duration 1 --max-runs 1000
 cargo run --release -- gemm --backend metal-fp16 --m 257 --n 259 --k 255 \
   --min-runs 20 --min-duration 1 --max-runs 1000
+cargo run --release -- gemm --backend metal-bf16-fp32 --m 257 --n 259 --k 255 \
+  --min-runs 20 --min-duration 1 --max-runs 1000
 ```
 
 wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal 提供有效 command-buffer 时间戳时，报告另存 device/kernel latency。shader 使用运行时编译，pipeline 创建位于正式计时之外。FP16 backend 明确把每个乘积舍入到 FP16、再以 FP32 累加，不能与其他 accumulator 路径混排。
+
+`metal-bf16-fp32` 仅在当前设备能编译 MSL 3.1 `bfloat` shader 并创建实际 GEMM
+pipeline 时可用。输入以 BF16 存储，shader 显式转换为 FP32 后执行 FP32 FMA 和
+FP32 累加；它不是原生 BF16 算术的证明。验证 oracle 使用 BF16 round-to-nearest-even
+输入，报告保留 synchronized wall 与可用的 command-buffer device time。
 
 macOS 上 Metal streaming 提供可审计的 compute read/write kernel，并为 copy 保留 blit 路径：
 
@@ -171,7 +178,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | Metal W8A8/INT32 exact GEMM | 已实现（需在 macOS 实机验证） |
 | 融合 Metal OCP MXFP4 decode-GEMM | 已实现（需在 macOS 实机验证） |
 | MPS FP32 system-library baseline | 已实现（需在 macOS 实机验证） |
-| BF16 | 规划中 |
+| BF16 storage / FP32 compute | custom Metal conversion path 已实现，需 MSL 3.1 runtime probe，待实机验证 |
 | GGUF IQ GPU kernel | 规范锁定前不实现 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |

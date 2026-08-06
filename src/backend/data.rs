@@ -18,6 +18,11 @@ impl GemmData {
         Self::new_transformed(shape, seed, |value| half::f16::from_f32(value).to_f32())
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn new_bf16_rounded(shape: GemmShape, seed: u64) -> Result<Self> {
+        Self::new_transformed(shape, seed, |value| half::bf16::from_f32(value).to_f32())
+    }
+
     fn new_transformed(
         shape: GemmShape,
         seed: u64,
@@ -53,7 +58,7 @@ impl GemmData {
         &self.c
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn inputs(&self) -> (&[f32], &[f32]) {
         (&self.a, &self.b)
     }
@@ -131,5 +136,21 @@ impl SplitMix64 {
         value ^= value >> 31;
         let unit = (value >> 40) as f32 / (1_u32 << 24) as f32;
         unit - 0.5
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bf16_oracle_inputs_are_round_to_nearest_even_values() {
+        let data = GemmData::new_bf16_rounded(GemmShape { m: 3, n: 5, k: 7 }, 0x5eed).unwrap();
+        let (a, b) = data.inputs();
+        assert!(
+            a.iter()
+                .chain(b)
+                .all(|&value| half::bf16::from_f32(value).to_f32().to_bits() == value.to_bits())
+        );
     }
 }
