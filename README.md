@@ -72,6 +72,16 @@ decode-compute throughput，不是 native IQ2/2-bit TOPS。
 
 `iq3-xxs` 同样精确指向该 pinned llama.cpp commit 的 98-byte/256-value block；
 它是软件 codebook/sign/scale decode，不是模糊 IQ3 或原生三位算术声明。
+其自定义 Metal 融合路径同样不物化完整反量化权重：
+
+```bash
+cargo run --release -- gemm --backend metal-iq3-xxs \
+  --m 256 --n 257 --k 259 --min-runs 20 --min-duration 1
+```
+
+该路径以完整 98-byte block 存储 linear KxN 权重并只对末块物理 padding，使用 pinned
+IQ3 grid 与共享 sign table；FP16 activation 显式转 FP32 后乘法和累加。报告为
+logical/equivalent fused decode-compute throughput，不是 native IQ3/3-bit TOPS。
 报告分别保存逻辑元素数、packed element bytes、scale metadata bytes 和 FP32 输出
 bytes，并以 Gelement/s 表示解码速率，不称为 GEMM FLOP/s、TOPS 或物理 DRAM 带宽。
 

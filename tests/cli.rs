@@ -519,6 +519,34 @@ fn explicit_iq2_xxs_metal_is_structurally_unsupported_off_macos() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn explicit_iq3_xxs_metal_is_structurally_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "metal-iq3-xxs",
+            "--m",
+            "7",
+            "--n",
+            "9",
+            "--k",
+            "35",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("GGML IQ3_XXS decode-compute is only available on macOS")
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn explicit_metal_fp16_is_reported_as_unsupported_off_macos() {
     let output = binary()
         .args([

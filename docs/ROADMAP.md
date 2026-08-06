@@ -114,9 +114,9 @@ block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双
 encoded/metadata/output 字节语义及逐值 validation。GGML `IQ2_XXS` 与 `IQ3_XXS` CPU decode-only CLI/reference 已锁定到 llama.cpp
 commit `c8e03ce8122b7af76f836d53efde6df1ce5ec437`，并通过该上游实现生成的离线向量逐位
 交叉验证；支持任意非零完整 block 序列（分别为 66/98 bytes），并在预分配 FP32 输出上计时。Pinned
-IQ2_XXS fused custom Metal decode-GEMM 已实现：完整 grid/sign table 来自同一 CPU
+IQ2_XXS 与 IQ3_XXS fused custom Metal decode-GEMM 已实现：各自完整 grid 与共享 sign table 来自同一 CPU
 format contract 并作为 buffer 上传，权重按连续 KxN linear layout 存储，末块仅物理
-padding；FP16 activation 转 FP32 multiply、FP32 accumulation，不生成完整反量化权重，
+padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multiply、FP32 accumulation，不生成完整反量化权重，
 保留 synchronized wall/device 双计时，尚待真实 Apple Silicon 验证。MLX reference
 仍未实现，其他 IQ variants 仍为 structured unsupported。
 
