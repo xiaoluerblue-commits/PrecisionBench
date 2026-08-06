@@ -7,6 +7,8 @@ mod accelerate;
 mod metal;
 #[cfg(target_os = "macos")]
 pub(crate) mod metal_bandwidth;
+#[cfg(target_os = "macos")]
+mod metal_w4a16;
 
 pub use cpu_reference::CpuReference;
 
@@ -27,13 +29,28 @@ pub trait GemmBackend {
     fn device_time_ms(&self) -> Option<f64> {
         None
     }
+    fn quantization(&self) -> Option<QuantizationDescriptor> {
+        None
+    }
     fn validate(&self) -> Result<Validation>;
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct QuantizationDescriptor {
+    pub weight_bits: u8,
+    pub group_axis: &'static str,
+    pub group_size: usize,
+    pub scale_datatype: &'static str,
+    pub scale_layout: &'static str,
+    pub zero_point: i32,
+    pub zero_point_policy: &'static str,
 }
 
 pub fn create_backend(
     kind: BackendKind,
     shape: GemmShape,
     seed: u64,
+    group_size: usize,
 ) -> Result<Box<dyn GemmBackend>> {
     match kind {
         BackendKind::CpuReference => Ok(Box::new(CpuReference::new(shape, seed)?)),
@@ -41,6 +58,7 @@ pub fn create_backend(
         BackendKind::Accelerate => create_accelerate_backend(shape, seed),
         BackendKind::Metal => create_metal_backend(shape, seed),
         BackendKind::MetalFp16 => create_metal_fp16_backend(shape, seed),
+        BackendKind::MetalW4a16 => create_metal_w4a16_backend(shape, seed, group_size),
     }
 }
 
@@ -54,6 +72,29 @@ fn create_metal_fp16_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn Ge
     Err(crate::error::Error::UnsupportedBackend {
         backend: BackendKind::MetalFp16,
         reason: "Metal is only available on macOS",
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_w4a16_backend(
+    shape: GemmShape,
+    seed: u64,
+    group_size: usize,
+) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(metal_w4a16::MetalW4A16::new(
+        shape, seed, group_size,
+    )?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_w4a16_backend(
+    _shape: GemmShape,
+    _seed: u64,
+    _group_size: usize,
+) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::MetalW4a16,
+        reason: "Metal W4A16 is only available on macOS",
     })
 }
 

@@ -24,7 +24,7 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
             args.max_runs, args.min_runs
         )));
     }
-    let mut backend = create_backend(args.backend, shape, args.seed)?;
+    let mut backend = create_backend(args.backend, shape, args.seed, args.group_size)?;
 
     for _ in 0..args.warmup {
         backend.run()?;
@@ -62,6 +62,8 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
     let validation = backend.validate()?;
     let statistics = Statistics::from_milliseconds(&samples_ms)?;
     let throughput_gflops = operations as f64 / (statistics.median_ms / 1_000.0) / 1.0e9;
+    let descriptor = backend.descriptor();
+    let quantization = backend.quantization();
     let report = BenchmarkReport::new(
         ReportMetadata::now(),
         HardwareInfo::detect(),
@@ -73,7 +75,8 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
         stop_reason,
         args.seed,
         args.backend,
-        backend.descriptor(),
+        descriptor,
+        quantization,
         operations,
         throughput_gflops,
         samples_ms,

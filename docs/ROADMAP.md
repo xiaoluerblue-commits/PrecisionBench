@@ -65,6 +65,11 @@
 
 依赖：Phase 1B 的 Metal pipeline、双计时和 validation harness，以及 Phase 2B 的独立 bandwidth 语义。
 
+实现状态：group-wise signed W4A16 reference 与 fused custom Metal
+decode-GEMM 已实现（packed nibble + per-column K-group FP32 scale + FP16
+activation + FP32 accumulation），尚待真实 Apple Silicon 验证。该路径明确标记为
+software decode-compute，不代表原生 INT4 TOPS。W8A8 Metal 尚未实现。
+
 ## Phase 4 — 标准化低比特格式
 
 - 选择并版本锁定具体 GGUF IQ2/IQ3 layouts；

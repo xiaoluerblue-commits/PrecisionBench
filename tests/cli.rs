@@ -173,6 +173,35 @@ fn explicit_metal_fp16_is_reported_as_unsupported_off_macos() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn explicit_metal_w4a16_is_reported_as_unsupported_off_macos() {
+    let output = Command::new(env!("CARGO_BIN_EXE_precision-bench"))
+        .args([
+            "gemm",
+            "--backend",
+            "metal-w4a16",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--group-size",
+            "4",
+            "--min-runs",
+            "1",
+            "--max-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn explicit_metal_bandwidth_is_reported_as_unsupported_off_macos() {
     let output = binary()
         .args([
