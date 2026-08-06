@@ -3,6 +3,19 @@
 This document records the exact external format and local conversion policy used by
 PrecisionBench. A storage-format name never implies native Apple arithmetic.
 
+## W8A8/INT32
+
+The W8A8 path uses row-major signed two's-complement INT8 matrices
+`A[M,K]` and `B[K,N]`, zero point 0, no scale, and an INT32 output. Each output
+is the exact mathematical sum `sum(i32(A[m,k]) * i32(B[k,n]))`. Benchmark
+shapes are rejected when `K * 128 * 128 > INT32_MAX`, so every possible INT8
+input in the accepted domain has a representable accumulator. The CPU oracle
+also uses checked addition.
+
+The logical work count is `2*M*N*K` integer multiply/add operations and is
+reported as generic giga-operations per second. It is not FLOP/s, does not
+claim a native packed-dot instruction, and is not advertised hardware TOPS.
+
 ## MXFP4
 
 The CPU reference follows **OCP Microscaling Formats (MX) Specification v1.0**

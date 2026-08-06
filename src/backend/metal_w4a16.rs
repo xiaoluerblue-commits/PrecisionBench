@@ -153,9 +153,11 @@ impl GemmBackend for MetalW4A16 {
 
     fn quantization(&self) -> Option<QuantizationDescriptor> {
         Some(QuantizationDescriptor {
+            scheme: "W4A16 group-wise signed symmetric",
             weight_bits: 4,
+            activation_bits: 16,
             group_axis: "K, independently per output column",
-            group_size: self.weights_host.config().group_size,
+            group_size: Some(self.weights_host.config().group_size),
             scale_datatype: "FP32",
             scale_layout: "[column][ceil(K/group_size)]",
             zero_point: 0,

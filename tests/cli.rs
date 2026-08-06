@@ -5,7 +5,7 @@ fn binary() -> Command {
 }
 
 #[test]
-fn fixed_sample_plan_exports_schema_v3_report() {
+fn fixed_sample_plan_exports_schema_v4_report() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("report.json");
     let output = binary()
@@ -36,7 +36,7 @@ fn fixed_sample_plan_exports_schema_v3_report() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 3);
+    assert_eq!(report["metadata"]["schema_version"], 4);
     assert_eq!(report["workload"]["measured_runs"], 3);
     assert_eq!(
         report["workload"]["stop_reason"],
@@ -80,7 +80,7 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 3);
+    assert_eq!(report["metadata"]["schema_version"], 4);
     assert_eq!(report["workload"]["kind"], "streaming-bandwidth");
     assert_eq!(report["workload"]["requested_working_set_bytes"], 103);
     assert_eq!(report["workload"]["allocated_working_set_bytes"], 104);
@@ -276,6 +276,33 @@ fn explicit_metal_w4a16_is_reported_as_unsupported_off_macos() {
             "7",
             "--group-size",
             "4",
+            "--min-runs",
+            "1",
+            "--max-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn explicit_metal_w8a8_is_reported_as_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "metal-w8a8",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
             "--min-runs",
             "1",
             "--max-runs",

@@ -166,6 +166,8 @@ pub enum BackendKind {
     MetalFp16,
     /// Fused packed signed INT4 weight decode + FP16 activation + FP32 accumulation.
     MetalW4a16,
+    /// Signed INT8 operands, scalar integer multiply and exact INT32 accumulation.
+    MetalW8a8,
 }
 
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {

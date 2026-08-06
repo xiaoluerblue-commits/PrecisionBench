@@ -25,7 +25,7 @@ pub struct ReportMetadata {
 impl ReportMetadata {
     pub fn now() -> Self {
         Self {
-            schema_version: 3,
+            schema_version: 4,
             tool_version: env!("CARGO_PKG_VERSION"),
             unix_timestamp_seconds: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -65,7 +65,10 @@ pub struct WorkloadReport {
     pub stop_reason: &'static str,
     pub seed: u64,
     pub algorithmic_operations: u128,
-    pub median_gflops: f64,
+    /// Generic logical operation rate. Its interpretation is given by
+    /// `algorithmic_operation_semantics`; it is not always floating-point work.
+    pub median_giga_operations_per_second: f64,
+    pub algorithmic_operation_semantics: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -131,7 +134,7 @@ impl BenchmarkReport {
         backend: BackendDescriptor,
         quantization: Option<QuantizationDescriptor>,
         operations: u128,
-        median_gflops: f64,
+        median_giga_operations_per_second: f64,
         samples_ms: Vec<f64>,
         device_samples_ms: Vec<f64>,
         statistics: Statistics,
@@ -156,7 +159,12 @@ impl BenchmarkReport {
                 stop_reason,
                 seed,
                 algorithmic_operations: operations,
-                median_gflops,
+                median_giga_operations_per_second,
+                algorithmic_operation_semantics: if backend.accumulator_datatype == "INT32" {
+                    "2*M*N*K logical scalar integer multiply/add operations"
+                } else {
+                    "2*M*N*K logical floating-point operations"
+                },
             },
             backend: BackendReport {
                 requested: requested_backend,
@@ -208,15 +216,27 @@ impl BenchmarkReport {
             self.statistics.mean_ms,
             self.statistics.stddev_ms
         );
+        let unit = if self.backend.accumulator_datatype == "INT32" {
+            "G integer op/s"
+        } else {
+            "GFLOP/s"
+        };
         println!(
-            "Achieved: {:.3} GFLOP/s (algorithmic)",
-            self.workload.median_gflops
+            "Achieved: {:.3} {} (algorithmic; {})",
+            self.workload.median_giga_operations_per_second,
+            unit,
+            self.workload.algorithmic_operation_semantics
         );
         if let Some(quantization) = &self.backend.quantization {
+            let group_size = quantization
+                .group_size
+                .map_or_else(|| "none".to_owned(), |value| value.to_string());
             println!(
-                "Quantization: W{} group-size={} scale={} zero-point={} ({})",
+                "Quantization: {} W{}A{} group-size={} scale={} zero-point={} ({})",
+                quantization.scheme,
                 quantization.weight_bits,
-                quantization.group_size,
+                quantization.activation_bits,
+                group_size,
                 quantization.scale_datatype,
                 quantization.zero_point,
                 quantization.zero_point_policy

@@ -2,7 +2,7 @@
 
 PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
 
-项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32、FP16 GEMM 和融合 W4A16 decode-GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；其他低比特 kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
+项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32、FP16、W8A8/INT32 GEMM 和融合 W4A16 decode-GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；其他低比特 kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
 
 ## 快速开始
 
@@ -35,6 +35,17 @@ cargo run --release -- gemm \
 它直接从 packed signed INT4 权重和 per-column K-group FP32 scales 解码，
 与 FP16 activation 相乘并以 FP32 累加；报告的是 algorithmic/equivalent
 decode-compute throughput，不是原生 INT4 TOPS。量化与 buffer 上传均在计时区外。
+
+macOS 上的 exact W8A8/INT32 研究路径：
+
+```bash
+cargo run --release -- gemm --backend metal-w8a8 \
+  --m 257 --n 259 --k 255 --min-runs 20 --min-duration 1
+```
+
+输入 A/B 是 signed INT8，输出与 CPU checked INT32 oracle 逐值一致。报告
+`2*M*N*K` logical integer operations 和 GOP/s，不把它称为 FLOP/s、特定
+native dot 指令或标称硬件 TOPS。
 
 运行可移植的 CPU streaming reference，并导出逐轮吞吐图：
 
@@ -110,7 +121,8 @@ cargo run --release -- bandwidth --backend metal --operation copy \
 | 自定义 Metal FP32（运行时 shader） | 已实现（需在 macOS 实机验证） |
 | 自定义 Metal FP16/FP32 accumulator | 已实现（需在 macOS 实机验证） |
 | 融合 Metal W4A16 decode-GEMM | 已实现（需在 macOS 实机验证） |
-| MPS、BF16/INT8 | 规划中 |
+| Metal W8A8/INT32 exact GEMM | 已实现（需在 macOS 实机验证） |
+| MPS、BF16 | 规划中 |
 | GGUF IQ、MXFP4-like GPU kernel | 研究阶段 |
 | CPU streaming read/write/copy reference | 已实现 |
 | Metal streaming copy | 已实现（需在 macOS 实机验证；read/write 规划中） |

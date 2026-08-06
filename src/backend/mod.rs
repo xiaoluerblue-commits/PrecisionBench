@@ -9,6 +9,8 @@ mod metal;
 pub(crate) mod metal_bandwidth;
 #[cfg(target_os = "macos")]
 mod metal_w4a16;
+#[cfg(target_os = "macos")]
+mod metal_w8a8;
 
 pub use cpu_reference::CpuReference;
 
@@ -37,9 +39,11 @@ pub trait GemmBackend {
 
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct QuantizationDescriptor {
+    pub scheme: &'static str,
     pub weight_bits: u8,
+    pub activation_bits: u8,
     pub group_axis: &'static str,
-    pub group_size: usize,
+    pub group_size: Option<usize>,
     pub scale_datatype: &'static str,
     pub scale_layout: &'static str,
     pub zero_point: i32,
@@ -59,7 +63,21 @@ pub fn create_backend(
         BackendKind::Metal => create_metal_backend(shape, seed),
         BackendKind::MetalFp16 => create_metal_fp16_backend(shape, seed),
         BackendKind::MetalW4a16 => create_metal_w4a16_backend(shape, seed, group_size),
+        BackendKind::MetalW8a8 => create_metal_w8a8_backend(shape, seed),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_w8a8_backend(shape: GemmShape, seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(metal_w8a8::MetalW8A8I32::new(shape, seed)?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_w8a8_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::MetalW8a8,
+        reason: "Metal W8A8 is only available on macOS",
+    })
 }
 
 #[cfg(target_os = "macos")]
