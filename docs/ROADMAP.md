@@ -90,9 +90,10 @@ decode-GEMM 已实现（packed nibble + per-column K-group FP32 scale + FP16
 activation + FP32 accumulation），尚待真实 Apple Silicon 验证。该路径明确标记为
 software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待真实 Apple Silicon 验证；W8A8 不声称特定 native dot 指令或硬件 TOPS。
 
-W8A16 CPU storage-decode-compute reference 已精确定义并实现：signed INT8
+W8A16 CPU storage-decode-compute GEMM backend 已精确定义并实现：signed INT8
 row-major weight、per-column K-group FP32 scale、FP16 activation、FP32
-compute/accumulation。它是 correctness/reference API，不宣称 native INT8。
+compute/accumulation；量化与分配在正式样本外，保留 raw samples 和完整量化 descriptor。
+它是 allocation-free software correctness/reference path，不宣称 native INT8。
 
 ## Phase 4 — 标准化低比特格式
 

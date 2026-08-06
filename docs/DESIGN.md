@@ -124,7 +124,11 @@ scope、backend 和 datatype，现有 kernel-GEMM `compare` 必须拒绝该报�
 
 - `FP16` 必须注明 FP16 或 FP32 accumulator。
 - `BF16` 分别探测 shader 类型、库 GEMM 与执行路径；不按芯片名称猜测。
-- `INT8` 区分 W8A8/INT32、W8A16 和 INT8 storage + FP decode。
+- `INT8` 区分 W8A8/INT32、W8A16 和 INT8 storage + FP decode。CPU W8A16
+  reference 的准备阶段完成 signed INT8 weight 量化、per-column K-group FP32 scale、
+  FP16 activation 物化和输出分配；正式 kernel-only 样本仅包含软件 decode 至 FP32、
+  FP32 multiply/accumulate 与同步输出消费。其吞吐是 equivalent operations/s，不能称为
+  native INT8 TOPS。
 - `INT4` 首选 group-wise fused W4A16；报告 group size、scale 与 zero point。
 - `IQ2/IQ3` 只接受完整名称和版本，例如某个具体 GGUF block layout；合成码本不得冒用 IQ 名称。
 - `MXFP4/NVFP4` 必须记录元素编码、block size 和 scale 编码。在 Apple GPU 上软件解码时明确标记为 emulated/decode-compute。

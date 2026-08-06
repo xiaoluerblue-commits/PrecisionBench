@@ -30,6 +30,12 @@ The CPU reference converts the scaled INT8 weight and FP16 activation to FP32,
 multiplies in FP32, and accumulates in FP32. Its label must be software
 decode-compute, never native INT8 TOPS.
 
+The measurable `cpu-w8a16` backend performs quantization, scale construction,
+activation conversion, and all allocation during backend preparation. A formal
+sample contains only allocation-free decode, FP32 multiply/accumulation, and
+synchronous output consumption. Its `2*M*N*K` rate is equivalent algorithmic
+decode-compute throughput, not an executed INT8 operation count.
+
 ## MXFP4
 
 The CPU reference follows **OCP Microscaling Formats (MX) Specification v1.0**

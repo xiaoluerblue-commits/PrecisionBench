@@ -116,9 +116,21 @@ impl W8A16Weights {
     }
     /// CPU storage-decode-compute reference; this is not native INT8 arithmetic.
     pub fn gemm(&self, activations: &[f16], m: usize) -> Result<Vec<f32>, QuantizationError> {
-        require_len("activations", activations.len(), elements(m, self.k)?)?;
-        let groups = self.k.div_ceil(self.config.group_size);
         let mut output = vec![0.0; elements(m, self.n)?];
+        self.gemm_into(activations, m, &mut output)?;
+        Ok(output)
+    }
+
+    /// Allocation-free CPU storage-decode-compute path for benchmark backends.
+    pub fn gemm_into(
+        &self,
+        activations: &[f16],
+        m: usize,
+        output: &mut [f32],
+    ) -> Result<(), QuantizationError> {
+        require_len("activations", activations.len(), elements(m, self.k)?)?;
+        require_len("output", output.len(), elements(m, self.n)?)?;
+        let groups = self.k.div_ceil(self.config.group_size);
         for row in 0..m {
             for column in 0..self.n {
                 let mut sum = 0.0_f32;
@@ -130,7 +142,13 @@ impl W8A16Weights {
                 output[row * self.n + column] = sum;
             }
         }
-        Ok(output)
+        Ok(())
+    }
+
+    pub fn dequantized_at(&self, inner: usize, column: usize) -> f32 {
+        let groups = self.k.div_ceil(self.config.group_size);
+        f32::from(self.values[inner * self.n + column])
+            * self.scales[column * groups + inner / self.config.group_size]
     }
 }
 
@@ -242,5 +260,15 @@ mod tests {
             W8A16Weights::quantize(&[f32::NAN], 1, 1, 1),
             Err(QuantizationError::NonFiniteInput { .. })
         ));
+    }
+
+    #[test]
+    fn w8a16_gemm_into_reuses_preallocated_output() {
+        let weights = W8A16Weights::quantize(&[1.0, -2.0, 3.0, 4.0], 2, 2, 3).unwrap();
+        let activations = [f16::from_f32(0.5), f16::from_f32(-1.0)];
+        let expected = weights.gemm(&activations, 1).unwrap();
+        let mut output = vec![f32::NAN; 2];
+        weights.gemm_into(&activations, 1, &mut output).unwrap();
+        assert_eq!(output, expected);
     }
 }

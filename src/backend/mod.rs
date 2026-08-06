@@ -1,4 +1,5 @@
 mod cpu_reference;
+mod cpu_w8a16;
 pub(crate) mod data;
 
 #[cfg(target_os = "macos")]
@@ -21,6 +22,7 @@ mod mlx;
 mod mps;
 
 pub use cpu_reference::CpuReference;
+pub use cpu_w8a16::CpuW8A16;
 
 use crate::{cli::BackendKind, error::Result};
 
@@ -70,6 +72,7 @@ pub fn create_backend(
 ) -> Result<Box<dyn GemmBackend>> {
     match kind {
         BackendKind::CpuReference => Ok(Box::new(CpuReference::new(shape, seed)?)),
+        BackendKind::CpuW8a16 => Ok(Box::new(CpuW8A16::new(shape, seed, group_size)?)),
         BackendKind::Auto => create_auto_backend(shape, seed),
         BackendKind::Accelerate => create_accelerate_backend(shape, seed),
         BackendKind::Mps => create_mps_backend(shape, seed),
