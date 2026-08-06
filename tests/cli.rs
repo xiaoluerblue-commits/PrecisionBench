@@ -124,7 +124,7 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 
 #[test]
 fn decode_exports_raw_samples_and_separate_element_byte_semantics() {
-    for format in ["w4a16", "mxfp4"] {
+    for (format, elements) in [("w4a16", "35"), ("mxfp4", "35"), ("iq2-xxs", "768")] {
         let directory = tempfile::tempdir().unwrap();
         let report_path = directory.path().join(format!("{format}.json"));
         let output = binary()
@@ -133,7 +133,7 @@ fn decode_exports_raw_samples_and_separate_element_byte_semantics() {
                 "--format",
                 format,
                 "--elements",
-                "35",
+                elements,
                 "--group-size",
                 "7",
                 "--warmup",
@@ -153,8 +153,12 @@ fn decode_exports_raw_samples_and_separate_element_byte_semantics() {
         let report: serde_json::Value =
             serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
         assert_eq!(report["workload"]["kind"], "decode");
-        assert_eq!(report["workload"]["logical_elements"], 35);
-        assert_eq!(report["workload"]["decoded_output_bytes_per_run"], 140);
+        let elements: usize = elements.parse().unwrap();
+        assert_eq!(report["workload"]["logical_elements"], elements);
+        assert_eq!(
+            report["workload"]["decoded_output_bytes_per_run"],
+            elements * 4
+        );
         assert_eq!(report["workload"]["measured_runs"], 3);
         assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
         assert_eq!(report["validation"]["max_absolute_error"], 0.0);
@@ -168,9 +172,60 @@ fn decode_exports_raw_samples_and_separate_element_byte_semantics() {
             report["backend"]["execution_mode"]
                 .as_str()
                 .unwrap()
-                .contains("software-unpack")
+                .starts_with("software-")
         );
     }
+}
+
+#[test]
+fn iq2_xxs_reports_complete_block_storage_and_rejects_partial_blocks() {
+    let directory = tempfile::tempdir().unwrap();
+    let report_path = directory.path().join("iq2-xxs.json");
+    let output = binary()
+        .args([
+            "decode",
+            "--format",
+            "iq2-xxs",
+            "--elements",
+            "768",
+            "--warmup",
+            "0",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+            "--export-json",
+        ])
+        .arg(&report_path)
+        .output()
+        .unwrap();
+    assert_success(&output.status, &output.stderr);
+    let report: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
+    assert_eq!(report["workload"]["packed_element_bytes"], 198);
+    assert_eq!(report["workload"]["scale_metadata_bytes"], 0);
+    assert_eq!(report["workload"]["total_encoded_bytes"], 198);
+    assert!(
+        report["backend"]["storage_datatype"]
+            .as_str()
+            .unwrap()
+            .contains("IQ2_XXS")
+    );
+    assert!(
+        report["backend"]["scale_layout"]
+            .as_str()
+            .unwrap()
+            .contains("embedded")
+    );
+
+    let rejected = binary()
+        .args(["decode", "--format", "iq2-xxs", "--elements", "257"])
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("256-element block"));
 }
 
 #[test]

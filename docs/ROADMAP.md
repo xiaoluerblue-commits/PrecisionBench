@@ -98,9 +98,9 @@ compute/accumulation。它是 correctness/reference API，不宣称 native INT8�
 block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双计时；尚待
 真实 Apple Silicon 验证。CPU decode-only CLI 已覆盖 W4A16 与 OCP MXFP4：
 量化和分配在计时外，解码写入预分配 FP32 输出，采用双停止条件并保存原始样本、
-encoded/metadata/output 字节语义及逐值 validation。GGML `IQ2_XXS` CPU decode reference 已锁定到 llama.cpp
+encoded/metadata/output 字节语义及逐值 validation。GGML `IQ2_XXS` CPU decode-only CLI 与 reference 已锁定到 llama.cpp
 commit `c8e03ce8122b7af76f836d53efde6df1ce5ec437`，并通过该上游实现生成的离线向量逐位
-交叉验证；它尚未接入 benchmark workload。IQ2_XXS Metal decode-GEMM
+交叉验证；支持任意非零完整 66-byte block 序列，并在预分配 FP32 输出上计时。IQ2_XXS Metal decode-GEMM
 和 MLX reference 仍未实现，其他 IQ variants 仍为 structured unsupported。
 
 ## 近期开发批次

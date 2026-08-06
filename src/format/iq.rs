@@ -61,6 +61,49 @@ pub struct Iq2XxsBlock {
     quants: [u16; 32],
 }
 
+/// A contiguous sequence of complete serialized GGML `block_iq2_xxs` blocks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Iq2XxsTensor {
+    encoded: Vec<u8>,
+}
+
+impl Iq2XxsTensor {
+    pub fn from_bytes(encoded: Vec<u8>) -> Result<Self, Iq2XxsError> {
+        if encoded.is_empty() || !encoded.len().is_multiple_of(IQ2_XXS_BLOCK_BYTES) {
+            return Err(Iq2XxsError::InvalidTensorLength {
+                actual: encoded.len(),
+            });
+        }
+        Ok(Self { encoded })
+    }
+
+    pub fn encoded(&self) -> &[u8] {
+        &self.encoded
+    }
+
+    pub fn logical_elements(&self) -> usize {
+        self.encoded.len() / IQ2_XXS_BLOCK_BYTES * IQ2_XXS_QK
+    }
+
+    pub fn decode_into(&self, output: &mut [f32]) -> Result<(), Iq2XxsError> {
+        let expected = self.logical_elements();
+        if output.len() != expected {
+            return Err(Iq2XxsError::InvalidOutputLength {
+                actual: output.len(),
+                expected,
+            });
+        }
+        for (bytes, decoded) in self
+            .encoded
+            .chunks_exact(IQ2_XXS_BLOCK_BYTES)
+            .zip(output.chunks_exact_mut(IQ2_XXS_QK))
+        {
+            decoded.copy_from_slice(&Iq2XxsBlock::from_bytes(bytes)?.dequantize());
+        }
+        Ok(())
+    }
+}
+
 impl fmt::Debug for Iq2XxsBlock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Iq2XxsBlock")
@@ -129,6 +172,8 @@ impl Iq2XxsBlock {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Iq2XxsError {
     InvalidBlockLength { actual: usize },
+    InvalidTensorLength { actual: usize },
+    InvalidOutputLength { actual: usize, expected: usize },
 }
 
 impl fmt::Display for Iq2XxsError {
@@ -137,6 +182,14 @@ impl fmt::Display for Iq2XxsError {
             Self::InvalidBlockLength { actual } => write!(
                 f,
                 "IQ2_XXS block must contain {IQ2_XXS_BLOCK_BYTES} bytes, got {actual}"
+            ),
+            Self::InvalidTensorLength { actual } => write!(
+                f,
+                "IQ2_XXS tensor must contain a non-zero whole number of {IQ2_XXS_BLOCK_BYTES}-byte blocks, got {actual} bytes"
+            ),
+            Self::InvalidOutputLength { actual, expected } => write!(
+                f,
+                "IQ2_XXS output contains {actual} elements, expected {expected}"
             ),
         }
     }
@@ -246,6 +299,42 @@ mod tests {
             Iq2XxsBlock::from_bytes(&bytes[..65]),
             Err(Iq2XxsError::InvalidBlockLength { actual: 65 })
         );
+    }
+
+    #[test]
+    fn tensor_decodes_an_odd_number_of_complete_blocks_into_preallocated_output() {
+        let mut encoded = Vec::new();
+        for block in 0..3_u8 {
+            let mut bytes = [0_u8; IQ2_XXS_BLOCK_BYTES];
+            bytes[..2]
+                .copy_from_slice(&f16::from_f32(f32::from(block + 1)).to_bits().to_le_bytes());
+            for (index, byte) in bytes[2..].iter_mut().enumerate() {
+                *byte = block.wrapping_mul(67).wrapping_add(index as u8);
+            }
+            encoded.extend_from_slice(&bytes);
+        }
+        let tensor = Iq2XxsTensor::from_bytes(encoded.clone()).unwrap();
+        assert_eq!(tensor.encoded(), encoded);
+        assert_eq!(tensor.logical_elements(), 3 * IQ2_XXS_QK);
+        let mut output = vec![0.0; tensor.logical_elements()];
+        tensor.decode_into(&mut output).unwrap();
+        for (block, decoded) in output.chunks_exact(IQ2_XXS_QK).enumerate() {
+            let offset = block * IQ2_XXS_BLOCK_BYTES;
+            let expected =
+                Iq2XxsBlock::from_bytes(&tensor.encoded()[offset..offset + IQ2_XXS_BLOCK_BYTES])
+                    .unwrap()
+                    .dequantize();
+            assert_eq!(decoded, expected);
+        }
+        let short_len = output.len() - 1;
+        assert_eq!(
+            tensor.decode_into(&mut output[..short_len]),
+            Err(Iq2XxsError::InvalidOutputLength {
+                actual: 3 * IQ2_XXS_QK - 1,
+                expected: 3 * IQ2_XXS_QK,
+            })
+        );
+        assert!(Iq2XxsTensor::from_bytes(vec![0; IQ2_XXS_BLOCK_BYTES * 3 - 1]).is_err());
     }
 
     #[test]
