@@ -23,9 +23,12 @@ pub enum Command {
 
 #[derive(Clone, Debug, Args)]
 pub struct SuiteArgs {
-    /// Backends to rotate. The order is the first round's order.
+    /// GEMM backends to rotate. The order is the first round's order.
     #[arg(long, value_enum, value_delimiter = ',', default_values_t = [BackendKind::CpuReference, BackendKind::Accelerate, BackendKind::Metal])]
     pub backends: Vec<BackendKind>,
+    /// Bandwidth backends to rotate independently from GEMM implementations.
+    #[arg(long, value_enum, value_delimiter = ',', default_values_t = [BandwidthBackendKind::CpuReference, BandwidthBackendKind::Metal])]
+    pub bandwidth_backends: Vec<BandwidthBackendKind>,
     /// Workloads included in each rotated round.
     #[arg(long, value_enum, value_delimiter = ',', default_values_t = [SuiteWorkload::Gemm])]
     pub workloads: Vec<SuiteWorkload>,

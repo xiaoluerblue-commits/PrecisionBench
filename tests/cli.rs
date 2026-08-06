@@ -150,10 +150,16 @@ fn suite_rotates_and_keeps_unsupported_results() {
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
     assert_eq!(report["protocol"]["ordering"], "cyclic-rotation");
     assert_eq!(report["thermal_observation"]["temperature"], "unknown");
-    assert_eq!(report["execution_order"][0]["backend"], "cpu-reference");
-    assert_eq!(report["execution_order"][1]["backend"], "metal");
-    assert_eq!(report["execution_order"][2]["backend"], "metal");
-    assert_eq!(report["execution_order"][3]["backend"], "cpu-reference");
+    assert_eq!(
+        report["execution_order"][0]["backend"]["name"],
+        "cpu-reference"
+    );
+    assert_eq!(report["execution_order"][1]["backend"]["name"], "metal");
+    assert_eq!(report["execution_order"][2]["backend"]["name"], "metal");
+    assert_eq!(
+        report["execution_order"][3]["backend"]["name"],
+        "cpu-reference"
+    );
     assert_eq!(report["results"][1]["status"], "unsupported");
     assert_eq!(report["results"][3]["status"], "gemm-completed");
 }
@@ -169,6 +175,8 @@ fn suite_rotates_distinct_workloads_without_cross_ranking() {
             "cpu-reference",
             "--workloads",
             "gemm,bandwidth-read",
+            "--bandwidth-backends",
+            "cpu-reference",
             "--rounds",
             "2",
             "--m",

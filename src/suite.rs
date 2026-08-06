@@ -5,7 +5,10 @@ use serde::Serialize;
 use crate::{
     bandwidth::{self, BandwidthReport},
     benchmark::measure_gemm,
-    cli::{BackendKind, BandwidthArgs, BandwidthOperation, GemmArgs, SuiteArgs, SuiteWorkload},
+    cli::{
+        BackendKind, BandwidthArgs, BandwidthBackendKind, BandwidthOperation, GemmArgs, SuiteArgs,
+        SuiteWorkload,
+    },
     error::{Error, Result},
     report::{BenchmarkReport, ComparisonKey, ReportMetadata},
 };
@@ -41,7 +44,7 @@ struct ThermalObservation {
 struct ExecutionRecord {
     sequence: usize,
     round: usize,
-    backend: BackendKind,
+    backend: SuiteBackend,
     workload: SuiteWorkload,
     status: &'static str,
 }
@@ -63,14 +66,14 @@ enum SuiteResult {
     Unsupported {
         sequence: usize,
         round: usize,
-        backend: BackendKind,
+        backend: SuiteBackend,
         workload: SuiteWorkload,
         reason: String,
     },
     Failed {
         sequence: usize,
         round: usize,
-        backend: BackendKind,
+        backend: SuiteBackend,
         workload: SuiteWorkload,
         reason: String,
     },
@@ -88,7 +91,7 @@ struct Trend {
 
 pub fn run(args: SuiteArgs) -> Result<()> {
     validate(&args)?;
-    let cases = suite_cases(&args.backends, &args.workloads);
+    let cases = suite_cases(&args.backends, &args.bandwidth_backends, &args.workloads);
     let schedule = rotated_schedule(&cases, args.rounds);
     let mut execution_order = Vec::with_capacity(schedule.len());
     let mut results = Vec::with_capacity(schedule.len());
@@ -97,8 +100,11 @@ pub fn run(args: SuiteArgs) -> Result<()> {
         let backend = case.backend;
         let workload = case.workload;
         let measured: Result<SuiteResult> = if workload == SuiteWorkload::Gemm {
+            let SuiteBackend::Gemm(gemm_backend) = backend else {
+                unreachable!("GEMM cases carry a GEMM backend")
+            };
             measure_gemm(GemmArgs {
-                backend,
+                backend: gemm_backend,
                 m: args.m,
                 n: args.n,
                 k: args.k,
@@ -117,8 +123,11 @@ pub fn run(args: SuiteArgs) -> Result<()> {
                 report,
             })
         } else {
+            let SuiteBackend::Bandwidth(bandwidth_backend) = backend else {
+                unreachable!("bandwidth cases carry a bandwidth backend")
+            };
             bandwidth::measure(BandwidthArgs {
-                backend: crate::cli::BandwidthBackendKind::CpuReference,
+                backend: bandwidth_backend,
                 operation: bandwidth_operation(workload),
                 bytes: args.bandwidth_bytes,
                 min_runs: args.min_runs,
@@ -207,6 +216,16 @@ fn validate(args: &SuiteArgs) -> Result<()> {
             "suite requires at least one workload".to_owned(),
         ));
     }
+    if args.bandwidth_backends.is_empty()
+        && args
+            .workloads
+            .iter()
+            .any(|workload| *workload != SuiteWorkload::Gemm)
+    {
+        return Err(Error::InvalidConfiguration(
+            "suite bandwidth workloads require at least one bandwidth backend".to_owned(),
+        ));
+    }
     if args.backends.contains(&BackendKind::Auto) {
         return Err(Error::InvalidConfiguration(
             "suite forbids auto because resolved implementations differ across hosts".to_owned(),
@@ -221,29 +240,43 @@ fn validate(args: &SuiteArgs) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(tag = "kind", content = "name", rename_all = "kebab-case")]
+enum SuiteBackend {
+    Gemm(BackendKind),
+    Bandwidth(BandwidthBackendKind),
+}
+
 #[derive(Clone, Copy)]
 struct SuiteCase {
-    backend: BackendKind,
+    backend: SuiteBackend,
     workload: SuiteWorkload,
 }
 
-fn suite_cases(backends: &[BackendKind], workloads: &[SuiteWorkload]) -> Vec<SuiteCase> {
+fn suite_cases(
+    gemm_backends: &[BackendKind],
+    bandwidth_backends: &[BandwidthBackendKind],
+    workloads: &[SuiteWorkload],
+) -> Vec<SuiteCase> {
     workloads
         .iter()
         .flat_map(|workload| {
             if *workload == SuiteWorkload::Gemm {
-                backends
+                gemm_backends
                     .iter()
                     .map(|backend| SuiteCase {
-                        backend: *backend,
+                        backend: SuiteBackend::Gemm(*backend),
                         workload: *workload,
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
             } else {
-                vec![SuiteCase {
-                    backend: BackendKind::CpuReference,
-                    workload: *workload,
-                }]
+                bandwidth_backends
+                    .iter()
+                    .map(|backend| SuiteCase {
+                        backend: SuiteBackend::Bandwidth(*backend),
+                        workload: *workload,
+                    })
+                    .collect::<Vec<_>>()
             }
         })
         .collect()
@@ -322,13 +355,26 @@ mod tests {
     fn rotates_first_position_between_rounds() {
         let cases = suite_cases(
             &[BackendKind::CpuReference, BackendKind::Metal],
+            &[BandwidthBackendKind::CpuReference],
             &[SuiteWorkload::Gemm],
         );
         let order = rotated_schedule(&cases, 3);
-        assert_eq!(order[0].1.backend, BackendKind::CpuReference);
-        assert_eq!(order[1].1.backend, BackendKind::Metal);
-        assert_eq!(order[2].1.backend, BackendKind::Metal);
-        assert_eq!(order[3].1.backend, BackendKind::CpuReference);
+        assert!(matches!(
+            order[0].1.backend,
+            SuiteBackend::Gemm(BackendKind::CpuReference)
+        ));
+        assert!(matches!(
+            order[1].1.backend,
+            SuiteBackend::Gemm(BackendKind::Metal)
+        ));
+        assert!(matches!(
+            order[2].1.backend,
+            SuiteBackend::Gemm(BackendKind::Metal)
+        ));
+        assert!(matches!(
+            order[3].1.backend,
+            SuiteBackend::Gemm(BackendKind::CpuReference)
+        ));
     }
 
     #[test]
