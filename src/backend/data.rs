@@ -10,12 +10,29 @@ pub struct GemmData {
 
 impl GemmData {
     pub fn new(shape: GemmShape, seed: u64) -> Result<Self> {
+        Self::new_transformed(shape, seed, |value| value)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn new_fp16_rounded(shape: GemmShape, seed: u64) -> Result<Self> {
+        Self::new_transformed(shape, seed, |value| half::f16::from_f32(value).to_f32())
+    }
+
+    fn new_transformed(
+        shape: GemmShape,
+        seed: u64,
+        transform: impl Fn(f32) -> f32,
+    ) -> Result<Self> {
         let a_len = checked_elements(shape.m, shape.k)?;
         let b_len = checked_elements(shape.k, shape.n)?;
         let c_len = checked_elements(shape.m, shape.n)?;
         let mut generator = SplitMix64(seed);
-        let a = (0..a_len).map(|_| generator.next_f32()).collect();
-        let b = (0..b_len).map(|_| generator.next_f32()).collect();
+        let a = (0..a_len)
+            .map(|_| transform(generator.next_f32()))
+            .collect();
+        let b = (0..b_len)
+            .map(|_| transform(generator.next_f32()))
+            .collect();
         Ok(Self {
             shape,
             a,
@@ -46,6 +63,16 @@ impl GemmData {
     }
 
     pub fn validate_output(&self, output: &[f32]) -> Result<Validation> {
+        self.validate_output_with_tolerance(output, 2.0e-3, 1.0e-5, "FP32")
+    }
+
+    pub fn validate_output_with_tolerance(
+        &self,
+        output: &[f32],
+        max_relative_tolerance: f64,
+        max_absolute_tolerance: f64,
+        format: &str,
+    ) -> Result<Validation> {
         if output.len() != self.c.len() {
             return Err(Error::Validation("output matrix length mismatch".into()));
         }
@@ -58,6 +85,7 @@ impl GemmData {
         let mut max_abs = 0.0_f64;
         let mut max_rel = 0.0_f64;
         let mut squared_error = 0.0;
+        let mut tolerance_violated = false;
         for index in (0..output.len()).step_by(stride).take(count) {
             let i = index / self.shape.n;
             let j = index % self.shape.n;
@@ -70,11 +98,13 @@ impl GemmData {
             max_abs = max_abs.max(absolute);
             max_rel = max_rel.max(relative);
             squared_error += absolute * absolute;
+            tolerance_violated |=
+                absolute > max_absolute_tolerance && relative > max_relative_tolerance;
             checked += 1;
         }
-        if !max_abs.is_finite() || max_rel > 2.0e-3 {
+        if !max_abs.is_finite() || tolerance_violated {
             return Err(Error::Validation(format!(
-                "FP32 GEMM mismatch: max relative error {max_rel:.3e}"
+                "{format} GEMM mismatch: max relative error {max_rel:.3e} (limit {max_relative_tolerance:.3e}), max absolute error {max_abs:.3e} (limit {max_absolute_tolerance:.3e})"
             )));
         }
         Ok(Validation {

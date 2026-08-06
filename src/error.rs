@@ -25,6 +25,11 @@ pub enum Error {
         backend: crate::cli::BackendKind,
         reason: &'static str,
     },
+    #[error("bandwidth backend {backend:?} is unsupported: {reason}")]
+    UnsupportedBandwidthBackend {
+        backend: crate::cli::BandwidthBackendKind,
+        reason: &'static str,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

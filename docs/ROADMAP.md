@@ -33,7 +33,7 @@
 ## Phase 1B — Apple GPU 标准精度（部分代码完成，待 Mac 验证）
 
 - MPS FP32/FP16 library baseline；
-- Metal FP32 可审计 kernel（已实现，运行时编译）；FP16 待实现；
+- Metal FP32 与 FP16/FP32 accumulator 可审计 kernel（已实现，运行时编译，待实机验证）；
 - synchronized wall time 与 command-buffer device time（已实现，待实机确认时间戳能力）；
 - capability probing 和非整 tile 尺寸验证。
 
@@ -47,7 +47,7 @@
 
 ## Phase 2B — 独立带宽与图表
 
-- 大工作集 Metal read/write/copy workload；
+- 大工作集 Metal copy workload（已实现，待实机验证）；read/write 待实现；
 - CPU streaming read/write/copy reference（已实现，算法字节语义）；
 - suite 轮转顺序和热漂移检测；
 - bandwidth 逐样本 PNG 派生图表（已实现）。

@@ -188,9 +188,11 @@ impl BenchmarkReport {
             self.validation.max_relative_error,
             self.validation.rmse
         );
-        println!(
-            "NOTE: cpu-reference is a correctness baseline, not optimized Apple hardware throughput."
-        );
+        if self.backend.name == "cpu-reference" {
+            println!(
+                "NOTE: cpu-reference is a correctness baseline, not optimized Apple hardware throughput."
+            );
+        }
     }
 
     pub fn write_json(&self, path: &Path) -> Result<()> {

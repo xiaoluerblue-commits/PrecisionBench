@@ -152,6 +152,46 @@ fn explicit_metal_is_reported_as_unsupported_off_macos() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
 }
 
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn explicit_metal_fp16_is_reported_as_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "metal-fp16",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn explicit_metal_bandwidth_is_reported_as_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "bandwidth",
+            "--backend",
+            "metal",
+            "--operation",
+            "copy",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
+}
+
 fn assert_success(status: &std::process::ExitStatus, stderr: &[u8]) {
     assert!(status.success(), "{}", String::from_utf8_lossy(stderr));
 }

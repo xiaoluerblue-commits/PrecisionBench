@@ -1,6 +1,6 @@
 # Metal backend implementation note
 
-The `custom-metal-fp32` backend is an auditable correctness and research baseline. It compiles
+The `custom-metal-fp32` and `custom-metal-fp16-fp32-accumulate` backends are auditable correctness and research baselines. They compile
 `shaders/gemm_fp32.metal` with the system Metal runtime through `metal-rs 0.33`. It is neither an
 MPS kernel nor evidence of a particular undocumented matrix instruction path.
 
@@ -22,6 +22,15 @@ model, macOS version, Xcode/SDK version, and command-buffer timestamp availabili
 Known limitations:
 
 - The scalar kernel is intentionally simple and is not expected to approach MPS performance.
-- FP16 is unsupported until its compute/accumulator contract and tolerance tests are implemented.
+- The FP16 path stores operands and rounds each multiplication as FP16, then converts each product
+  into an FP32 accumulator. Its validation reference uses FP16-rounded operands and a fixed 3%
+  relative tolerance with a conservative K-scaled absolute bound. It has an odd-shape macOS test,
+  but remains unverified until run on Apple hardware.
+- Metal blit copy counts one source read plus one destination write per byte. It records synchronized
+  wall samples and command-buffer device samples independently, validates destination sentinels,
+  and never describes counted traffic as counter-observed DRAM traffic. Metal streaming read/write
+  are intentionally unsupported for now.
 - Runtime shader compilation requires a functioning system Metal compiler API.
 - Command-buffer timestamps cover the command buffer's GPU interval, not CPU submission or wait.
+- A command buffer whose final status is not `Completed` fails the benchmark; failed work is never
+  retained as a latency sample.

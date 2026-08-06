@@ -27,7 +27,7 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
     let mut backend = create_backend(args.backend, shape, args.seed)?;
 
     for _ in 0..args.warmup {
-        backend.run();
+        backend.run()?;
     }
 
     let mut samples_ms = Vec::with_capacity(args.min_runs.min(args.max_runs));
@@ -39,7 +39,7 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
             break;
         }
         let started = Instant::now();
-        backend.run();
+        backend.run()?;
         let elapsed = started.elapsed().as_secs_f64();
         accumulated_seconds += elapsed;
         samples_ms.push(elapsed * 1_000.0);
