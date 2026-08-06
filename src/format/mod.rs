@@ -10,7 +10,10 @@ mod mxfp4;
 
 pub use int4::{ErrorMetrics, W4A16Config, W4A16Weights, ZeroPointPolicy};
 pub use int8::{W8A8Config, W8A16Config, W8A16Weights, gemm_w8a8_i32};
-pub use iq::{IqFormat, UnsupportedFormat, iq_reference_support};
+pub use iq::{
+    IQ2_XXS_BLOCK_BYTES, IQ2_XXS_QK, Iq2XxsBlock, Iq2XxsError, IqFormat, UnsupportedFormat,
+    iq_reference_support,
+};
 pub use mxfp4::{E2M1Rounding, MxFp4Config, MxFp4Tensor, ScaleSelection};
 
 /// Errors produced while validating, packing, or evaluating a format.
