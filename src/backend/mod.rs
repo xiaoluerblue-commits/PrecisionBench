@@ -37,9 +37,11 @@ pub struct GemmShape {
 
 pub trait GemmBackend {
     fn descriptor(&self) -> BackendDescriptor;
-    /// Execute one complete, synchronized operation.
-    fn run(&mut self) -> Result<()>;
-    /// Device execution time for the most recent run, when supplied by the API.
+    /// Submit or synchronously execute one prepared operation.
+    fn execute(&mut self) -> Result<()>;
+    /// Wait for the submitted operation and return the backend to its ready state.
+    fn synchronize(&mut self) -> Result<()>;
+    /// Device execution time for the most recently synchronized operation.
     fn device_time_ms(&self) -> Option<f64> {
         None
     }
@@ -47,6 +49,35 @@ pub trait GemmBackend {
         None
     }
     fn validate(&self) -> Result<Validation>;
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum SynchronousState {
+    #[default]
+    Ready,
+    Executed,
+}
+
+impl SynchronousState {
+    pub(crate) fn begin(&mut self) -> Result<()> {
+        if *self != Self::Ready {
+            return Err(crate::error::Error::InvalidConfiguration(
+                "backend execute called before synchronizing the previous operation".into(),
+            ));
+        }
+        *self = Self::Executed;
+        Ok(())
+    }
+
+    pub(crate) fn synchronize(&mut self) -> Result<()> {
+        if *self != Self::Executed {
+            return Err(crate::error::Error::InvalidConfiguration(
+                "backend synchronize called without a pending operation".into(),
+            ));
+        }
+        *self = Self::Ready;
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize)]

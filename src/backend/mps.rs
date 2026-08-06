@@ -9,7 +9,10 @@ use foreign_types::ForeignTypeRef;
 use metal::{Buffer, CommandQueue, Device, MTLResourceOptions, mps::mps_supports_device};
 use objc::{class, msg_send, runtime::Object, sel, sel_impl};
 
-use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData};
+use super::{
+    BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData,
+    metal::MetalExecutionState,
+};
 use crate::error::{Error, Result};
 
 #[link(name = "MetalPerformanceShaders", kind = "framework")]
@@ -53,7 +56,7 @@ pub struct MpsFp32 {
     _right_buffer: Buffer,
     result_buffer: Buffer,
     result_row_bytes: usize,
-    last_device_ms: Option<f64>,
+    execution: MetalExecutionState,
 }
 
 impl MpsFp32 {
@@ -94,7 +97,7 @@ impl MpsFp32 {
             _right_buffer: right_buffer,
             result_buffer,
             result_row_bytes,
-            last_device_ms: None,
+            execution: MetalExecutionState::default(),
         })
     }
 }
@@ -116,7 +119,7 @@ impl GemmBackend for MpsFp32 {
         }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
         let command_buffer = self.queue.new_command_buffer();
         unsafe {
             let _: () = msg_send![
@@ -127,15 +130,15 @@ impl GemmBackend for MpsFp32 {
                 resultMatrix: self.result_matrix.as_ptr()
             ];
         }
-        command_buffer.commit();
-        command_buffer.wait_until_completed();
-        super::metal::ensure_completed(command_buffer)?;
-        self.last_device_ms = super::metal::device_elapsed_ms(command_buffer);
-        Ok(())
+        self.execution.commit(command_buffer)
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.execution.synchronize()
     }
 
     fn device_time_ms(&self) -> Option<f64> {
-        self.last_device_ms
+        self.execution.device_time_ms()
     }
 
     fn validate(&self) -> Result<Validation> {
@@ -266,7 +269,8 @@ mod tests {
     #[test]
     fn validates_odd_non_aligned_shape() {
         let mut backend = MpsFp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         assert!(backend.validate().unwrap().max_relative_error <= 2.0e-3);
     }
 }

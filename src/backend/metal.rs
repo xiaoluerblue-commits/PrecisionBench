@@ -3,8 +3,8 @@ use std::{ffi::c_void, mem::size_of, slice};
 use foreign_types::ForeignTypeRef;
 use half::{bf16, f16};
 use metal::{
-    Buffer, CommandBufferRef, CommandQueue, CompileOptions, ComputePipelineState, Device,
-    MTLCommandBufferStatus, MTLResourceOptions, MTLSize,
+    Buffer, CommandBuffer, CommandBufferRef, CommandQueue, CompileOptions, ComputePipelineState,
+    Device, MTLCommandBufferStatus, MTLResourceOptions, MTLSize,
 };
 
 use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData};
@@ -42,7 +42,7 @@ struct MetalGemm {
     c: Buffer,
     dimensions: GemmDimensions,
     grid: MTLSize,
-    last_device_ms: Option<f64>,
+    execution: MetalExecutionState,
     precision: Precision,
 }
 
@@ -178,12 +178,12 @@ impl MetalGemm {
                 height: shape.m as u64,
                 depth: 1,
             },
-            last_device_ms: None,
+            execution: MetalExecutionState::default(),
             precision,
         })
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
         let command_buffer = self.queue.new_command_buffer();
         let encoder = command_buffer.new_compute_command_encoder();
         encoder.set_compute_pipeline_state(&self.pipeline);
@@ -204,11 +204,11 @@ impl MetalGemm {
             },
         );
         encoder.end_encoding();
-        command_buffer.commit();
-        command_buffer.wait_until_completed();
-        ensure_completed(command_buffer)?;
-        self.last_device_ms = device_elapsed_ms(command_buffer);
-        Ok(())
+        self.execution.commit(command_buffer)
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.execution.synchronize()
     }
 
     fn validate(&self) -> Result<Validation> {
@@ -295,12 +295,16 @@ macro_rules! impl_backend {
                 }
             }
 
-            fn run(&mut self) -> Result<()> {
-                self.0.run()
+            fn execute(&mut self) -> Result<()> {
+                self.0.execute()
+            }
+
+            fn synchronize(&mut self) -> Result<()> {
+                self.0.synchronize()
             }
 
             fn device_time_ms(&self) -> Option<f64> {
-                self.0.last_device_ms
+                self.0.execution.device_time_ms()
             }
 
             fn validate(&self) -> Result<Validation> {
@@ -343,12 +347,16 @@ impl GemmBackend for MetalBf16Fp32 {
         }
     }
 
-    fn run(&mut self) -> Result<()> {
-        self.0.run()
+    fn execute(&mut self) -> Result<()> {
+        self.0.execute()
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.0.synchronize()
     }
 
     fn device_time_ms(&self) -> Option<f64> {
-        self.0.last_device_ms
+        self.0.execution.device_time_ms()
     }
 
     fn validate(&self) -> Result<Validation> {
@@ -370,6 +378,44 @@ pub(crate) fn device_elapsed_ms(buffer: &CommandBufferRef) -> Option<f64> {
     let end = command_buffer_timestamp(buffer, c"GPUEndTime");
     (start.is_finite() && end.is_finite() && end >= start && start > 0.0)
         .then_some((end - start) * 1_000.0)
+}
+
+#[derive(Default)]
+pub(crate) struct MetalExecutionState {
+    pending: Option<CommandBuffer>,
+    last_device_ms: Option<f64>,
+}
+
+impl MetalExecutionState {
+    pub(crate) fn commit(&mut self, buffer: &CommandBufferRef) -> Result<()> {
+        if self.pending.is_some() {
+            return Err(Error::InvalidConfiguration(
+                "backend execute called before synchronizing the previous Metal command buffer"
+                    .into(),
+            ));
+        }
+        self.last_device_ms = None;
+        let owned = buffer.to_owned();
+        buffer.commit();
+        self.pending = Some(owned);
+        Ok(())
+    }
+
+    pub(crate) fn synchronize(&mut self) -> Result<()> {
+        let buffer = self.pending.take().ok_or_else(|| {
+            Error::InvalidConfiguration(
+                "backend synchronize called without a pending Metal command buffer".into(),
+            )
+        })?;
+        buffer.wait_until_completed();
+        ensure_completed(&buffer)?;
+        self.last_device_ms = device_elapsed_ms(&buffer);
+        Ok(())
+    }
+
+    pub(crate) fn device_time_ms(&self) -> Option<f64> {
+        self.last_device_ms
+    }
 }
 
 fn command_buffer_timestamp(buffer: &CommandBufferRef, selector: &std::ffi::CStr) -> f64 {
@@ -404,26 +450,40 @@ fn dimension_error() -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_time_is_exposed_only_after_synchronization() {
+        let mut backend = MetalFp32::new(GemmShape { m: 3, n: 5, k: 7 }, 9).unwrap();
+        assert!(backend.synchronize().is_err());
+        backend.execute().unwrap();
+        assert!(backend.device_time_ms().is_none());
+        assert!(backend.execute().is_err());
+        backend.synchronize().unwrap();
+        assert!(backend.synchronize().is_err());
+    }
     use crate::backend::data::validate_special_output;
 
     #[test]
     fn fp32_validates_odd_non_tile_aligned_shape() {
         let mut backend = MetalFp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         assert!(backend.validate().unwrap().max_relative_error <= 2.0e-3);
     }
 
     #[test]
     fn fp16_validates_odd_non_tile_aligned_shape() {
         let mut backend = MetalFp16Fp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         assert!(backend.validate().unwrap().max_relative_error <= 3.0e-2);
     }
 
     #[test]
     fn bf16_storage_fp32_compute_validates_odd_non_tile_aligned_shape() {
         let mut backend = MetalBf16Fp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         assert!(backend.validate().unwrap().max_relative_error <= 2.0e-3);
     }
 
@@ -482,7 +542,8 @@ mod tests {
         let data = special_data(precision);
         let expected = special_reference(&data, precision);
         let mut backend = MetalGemm::new_with_data(data, precision).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         let len = expected.len();
         // SAFETY: the shared output buffer is live and the command completed.
         let actual = unsafe { slice::from_raw_parts(backend.c.contents().cast::<f32>(), len) };

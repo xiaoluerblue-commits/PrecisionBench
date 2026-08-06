@@ -1,20 +1,27 @@
-use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData};
+use super::{
+    BackendDescriptor, GemmBackend, GemmShape, SynchronousState, Validation, data::GemmData,
+};
 use crate::error::Result;
 
 pub struct CpuReference {
     data: GemmData,
+    state: SynchronousState,
 }
 
 impl CpuReference {
     pub fn new(shape: GemmShape, seed: u64) -> Result<Self> {
         Ok(Self {
             data: GemmData::new(shape, seed)?,
+            state: SynchronousState::Ready,
         })
     }
 
     #[cfg(test)]
     fn from_data(data: GemmData) -> Self {
-        Self { data }
+        Self {
+            data,
+            state: SynchronousState::Ready,
+        }
     }
 
     #[inline(never)]
@@ -50,10 +57,15 @@ impl GemmBackend for CpuReference {
         }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
+        self.state.begin()?;
         self.multiply();
         std::hint::black_box(self.data.output());
         Ok(())
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.state.synchronize()
     }
 
     fn validate(&self) -> Result<Validation> {
@@ -65,6 +77,17 @@ impl GemmBackend for CpuReference {
 mod tests {
     use super::*;
     use crate::backend::data::validate_special_output;
+
+    #[test]
+    fn lifecycle_rejects_missing_and_duplicate_transitions() {
+        let mut backend = CpuReference::new(GemmShape { m: 2, n: 3, k: 4 }, 7).unwrap();
+        assert!(backend.synchronize().is_err());
+        backend.execute().unwrap();
+        assert!(backend.execute().is_err());
+        backend.synchronize().unwrap();
+        assert!(backend.synchronize().is_err());
+        backend.validate().unwrap();
+    }
 
     #[test]
     fn fp32_special_values_propagate_on_odd_small_matrix_outside_benchmarking() {

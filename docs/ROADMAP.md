@@ -22,6 +22,8 @@ versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；uns
 - warm-up、原始样本、统计摘要；
 - 抽样正确性验证；
 - JSON/CSV 报告与测试。
+- 显式 backend lifecycle：factory preparation、`execute`、`synchronize`、样本后 validation；
+  portable CPU 状态机已本地验证，Metal pending command-buffer 状态机已交叉编译，待 Mac 实机验证。
 
 完成条件：release smoke test 可运行，统计有单元测试，报告明确标识 reference backend。
 

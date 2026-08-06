@@ -11,8 +11,7 @@ use metal::{
 
 use super::{
     BackendDescriptor, GemmBackend, GemmShape, QuantizationDescriptor, Validation,
-    data::SplitMix64,
-    metal::{device_elapsed_ms, ensure_completed},
+    data::SplitMix64, metal::MetalExecutionState,
 };
 use crate::{
     error::{Error, Result},
@@ -46,7 +45,7 @@ pub struct MetalIq3Xxs {
     output: Buffer,
     dimensions: Dimensions,
     grid: MTLSize,
-    last_device_ms: Option<f64>,
+    execution: MetalExecutionState,
 }
 
 impl MetalIq3Xxs {
@@ -104,7 +103,7 @@ impl MetalIq3Xxs {
                 height: shape.m as u64,
                 depth: 1,
             },
-            last_device_ms: None,
+            execution: MetalExecutionState::default(),
         })
     }
 }
@@ -125,7 +124,7 @@ impl GemmBackend for MetalIq3Xxs {
             operation_rate_unit: "equivalent GFLOP/s",
         }
     }
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
         let command_buffer = self.queue.new_command_buffer();
         let encoder = command_buffer.new_compute_command_encoder();
         encoder.set_compute_pipeline_state(&self.pipeline);
@@ -148,14 +147,14 @@ impl GemmBackend for MetalIq3Xxs {
             },
         );
         encoder.end_encoding();
-        command_buffer.commit();
-        command_buffer.wait_until_completed();
-        ensure_completed(command_buffer)?;
-        self.last_device_ms = device_elapsed_ms(command_buffer);
-        Ok(())
+        self.execution.commit(command_buffer)
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.execution.synchronize()
     }
     fn device_time_ms(&self) -> Option<f64> {
-        self.last_device_ms
+        self.execution.device_time_ms()
     }
     fn quantization(&self) -> Option<QuantizationDescriptor> {
         Some(QuantizationDescriptor {
@@ -268,7 +267,8 @@ mod tests {
             deterministic_weights(2, 0x5eed).unwrap().encoded().len(),
             2 * IQ3_XXS_BLOCK_BYTES
         );
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         assert_eq!(backend.validate().unwrap().checked_elements, 63);
         assert!(backend.descriptor().execution_mode.contains("not native"));
         assert_eq!(

@@ -172,6 +172,12 @@ the explicitly optional MLX path remains unavailable.
 - Activation datatype is a first-class backend/report/comparison-key field for
   every GEMM path; schema validation and compatibility checks require it independently
   of compute prose and quantization activation bits.
+- Backend lifecycle is explicit: factory/constructors perform capability probing
+  and preparation outside timing; every warm-up and wall sample covers
+  `execute` plus `synchronize`; validation follows all samples. CPU and GPU
+  state machines reject duplicate/missing transitions, and a Metal command
+  buffer remains owned until synchronization. GPU lifecycle execution remains
+  real-device unverified.
 
 ### Incomplete or contradictory against DESIGN
 
@@ -184,20 +190,15 @@ the explicitly optional MLX path remains unavailable.
    exist. CPU tests are locally verified, while Metal tests are only Apple
    compile-checked and have no real-device execution archive. Special values are
    deliberately excluded from performance samples.
-3. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
-   provides descriptor/run/device-time/validation, but capability query and
-   prepare/synchronize are not independent trait operations. Current constructors
-   and synchronized `run` are functional, yet the stated unified lifecycle is
-   not literally implemented.
-4. **Accelerate execution-context evidence is best-effort.** Schema v7 records
+3. **Accelerate execution-context evidence is best-effort.** Schema v7 records
    calling-thread pthread QoS and explicitly marks internal worker count unknown
    and control uncontrolled; no stable public Accelerate API exposes worker count/QoS.
-5. **Power state is best-effort rather than guaranteed.** Schema v7 ordinary reports
+4. **Power state is best-effort rather than guaranteed.** Schema v7 ordinary reports
    query current power source and Low Power Mode with public `pmset` output and preserve
    unknown/source/reason. This does not lock power state during a run.
-6. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
+5. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
    transfer/readback-inclusive GPU measurement remains undefined.
-7. **Default ranking is not a completed product surface.** Compatibility and
+6. **Default ranking is not a completed product surface.** Compatibility and
    compare protections exist, but the project does not yet publish a default
    cross-format ranking—which is appropriate while Apple platform gates remain
    open.

@@ -6,8 +6,7 @@ use metal::{
 
 use super::{
     BackendDescriptor, GemmBackend, GemmShape, QuantizationDescriptor, Validation,
-    data::SplitMix64,
-    metal::{device_elapsed_ms, ensure_completed},
+    data::SplitMix64, metal::MetalExecutionState,
 };
 use crate::{
     error::{Error, Result},
@@ -37,7 +36,7 @@ pub struct MetalW8A8I32 {
     output: Buffer,
     dimensions: Dimensions,
     grid: MTLSize,
-    last_device_ms: Option<f64>,
+    execution: MetalExecutionState,
 }
 
 impl MetalW8A8I32 {
@@ -87,7 +86,7 @@ impl MetalW8A8I32 {
                 height: shape.m as u64,
                 depth: 1,
             },
-            last_device_ms: None,
+            execution: MetalExecutionState::default(),
         })
     }
 }
@@ -109,7 +108,7 @@ impl GemmBackend for MetalW8A8I32 {
         }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
         let command_buffer = self.queue.new_command_buffer();
         let encoder = command_buffer.new_compute_command_encoder();
         encoder.set_compute_pipeline_state(&self.pipeline);
@@ -130,15 +129,15 @@ impl GemmBackend for MetalW8A8I32 {
             },
         );
         encoder.end_encoding();
-        command_buffer.commit();
-        command_buffer.wait_until_completed();
-        ensure_completed(command_buffer)?;
-        self.last_device_ms = device_elapsed_ms(command_buffer);
-        Ok(())
+        self.execution.commit(command_buffer)
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.execution.synchronize()
     }
 
     fn device_time_ms(&self) -> Option<f64> {
-        self.last_device_ms
+        self.execution.device_time_ms()
     }
 
     fn quantization(&self) -> Option<QuantizationDescriptor> {
@@ -239,7 +238,8 @@ mod tests {
     #[test]
     fn validates_odd_non_tile_aligned_shape_exactly() {
         let mut backend = MetalW8A8I32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         let validation = backend.validate().unwrap();
         assert_eq!(validation.checked_elements, 63);
         assert_eq!(validation.max_absolute_error, 0.0);

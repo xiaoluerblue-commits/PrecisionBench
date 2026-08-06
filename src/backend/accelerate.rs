@@ -1,6 +1,8 @@
 use std::ffi::c_int;
 
-use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData};
+use super::{
+    BackendDescriptor, GemmBackend, GemmShape, SynchronousState, Validation, data::GemmData,
+};
 use crate::error::{Error, Result};
 
 const CBLAS_ROW_MAJOR: c_int = 101;
@@ -31,6 +33,7 @@ pub struct AccelerateSgemm {
     m: c_int,
     n: c_int,
     k: c_int,
+    state: SynchronousState,
 }
 
 impl AccelerateSgemm {
@@ -43,6 +46,7 @@ impl AccelerateSgemm {
             m,
             n,
             k,
+            state: SynchronousState::Ready,
         })
     }
 }
@@ -64,7 +68,8 @@ impl GemmBackend for AccelerateSgemm {
         }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
+        self.state.begin()?;
         let (a, b, c) = self.data.parts_mut();
         // SAFETY: buffers are contiguous row-major allocations sized from m/n/k. Leading
         // dimensions match the row-major CBLAS contract, and the call is synchronous.
@@ -88,6 +93,10 @@ impl GemmBackend for AccelerateSgemm {
         }
         std::hint::black_box(self.data.output());
         Ok(())
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.state.synchronize()
     }
 
     fn validate(&self) -> Result<Validation> {
