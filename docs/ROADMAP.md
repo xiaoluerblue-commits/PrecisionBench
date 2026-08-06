@@ -32,7 +32,7 @@
 
 ## Phase 1B — Apple GPU 标准精度（部分代码完成，待 Mac 验证）
 
-- MPS FP32/FP16 library baseline；
+- MPS FP32 library baseline（已实现，待实机验证）；FP16 因公开 API 不暴露累加类型而暂缓；
 - Metal FP32 与 FP16/FP32 accumulator 可审计 kernel（已实现，运行时编译，待实机验证）；
 - synchronized wall time 与 command-buffer device time（已实现，待实机确认时间戳能力）；
 - capability probing 和非整 tile 尺寸验证。
@@ -86,7 +86,7 @@ software decode-compute，不代表原生 INT4 TOPS。W8A8 Metal 尚未实现。
 ## 近期开发批次
 
 1. **Metal runtime 与 capability（探测已完成）**：设备、family、threadgroup/working-set limits 已进入报告；下一步是 shader 构建与 command buffer 双计时；
-2. **标准 GPU GEMM**：先 MPS FP32，再 FP16；自定义 kernel 只作为可审计研究基线；
+2. **标准 GPU GEMM**：MPS FP32 已实现并正确处理行跨度；FP16 需先解决公开报告中的未知累加语义；自定义 kernel 只作为可审计研究基线；
 3. **bandwidth workload**：大工作集 copy/read/write，明确 measured 与 effective 指标；
 4. **suite/reporting**：多后端轮转、热漂移信号、PNG 派生图；
 5. **INT8/W4A16**：先格式 reference 与属性测试，再写 fused Metal kernel。

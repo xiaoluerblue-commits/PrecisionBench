@@ -15,8 +15,14 @@ thiserror = "2.0"
 plotters = { version = "0.3", default-features = false, features = ["bitmap_backend", "bitmap_encoder"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-metal = "0.33"
+metal = { version = "0.33", features = ["mps"] }
 foreign-types = "0.5"
+objc = "0.2"
+
+[features]
+# `objc` 0.2 expands macros containing this legacy cfg. Declaring it keeps
+# modern check-cfg diagnostics clean; PrecisionBench never enables it.
+cargo-clippy = []
 
 [dev-dependencies]
 tempfile = "3.20"

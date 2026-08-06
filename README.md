@@ -25,6 +25,11 @@ cargo run --release -- gemm \
   --export-csv samples.csv
 ```
 
+On macOS, `--backend mps` runs the FP32 `MPSMatrixMultiplication` system-library
+baseline. It reports synchronized command-buffer wall time and, when available,
+device time separately. This label does not claim a native instruction path or
+hardware peak throughput.
+
 macOS 上可运行融合 W4A16 研究 kernel（需要真实 Metal 设备）：
 
 ```bash

@@ -9,6 +9,8 @@ mod metal;
 pub(crate) mod metal_bandwidth;
 #[cfg(target_os = "macos")]
 mod metal_w4a16;
+#[cfg(target_os = "macos")]
+mod mps;
 
 pub use cpu_reference::CpuReference;
 
@@ -56,10 +58,24 @@ pub fn create_backend(
         BackendKind::CpuReference => Ok(Box::new(CpuReference::new(shape, seed)?)),
         BackendKind::Auto => create_auto_backend(shape, seed),
         BackendKind::Accelerate => create_accelerate_backend(shape, seed),
+        BackendKind::Mps => create_mps_backend(shape, seed),
         BackendKind::Metal => create_metal_backend(shape, seed),
         BackendKind::MetalFp16 => create_metal_fp16_backend(shape, seed),
         BackendKind::MetalW4a16 => create_metal_w4a16_backend(shape, seed, group_size),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn create_mps_backend(shape: GemmShape, seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Ok(Box::new(mps::MpsFp32::new(shape, seed)?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_mps_backend(_shape: GemmShape, _seed: u64) -> Result<Box<dyn GemmBackend>> {
+    Err(crate::error::Error::UnsupportedBackend {
+        backend: BackendKind::Mps,
+        reason: "Metal Performance Shaders is only available on macOS",
+    })
 }
 
 #[cfg(target_os = "macos")]

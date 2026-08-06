@@ -243,6 +243,33 @@ fn explicit_metal_is_reported_as_unsupported_off_macos() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn explicit_mps_is_reported_as_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "gemm",
+            "--backend",
+            "mps",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only available on macOS"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn explicit_metal_fp16_is_reported_as_unsupported_off_macos() {
     let output = binary()
         .args([
