@@ -58,7 +58,7 @@ CPU oracle、奇数尺寸验证和 wall/device 双计时，但仍待 Apple Silic
 - 按严格兼容键分组的前后吞吐趋势与 10% 潜在热漂移信号；
 - 无公开温度来源时明确记录 `unknown`，不从吞吐反推温度。
 
-## Phase 2B — 独立带宽与图表
+## Phase 2B — 独立带宽与图表（CPU/报告已验证，Metal 待实机）
 
 - 大工作集 Metal read/write compute workload 与 blit copy（已实现，待实机验证）；
 - CPU streaming read/write/copy reference（已实现，算法字节语义）；
@@ -127,11 +127,12 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 
 ## 近期开发批次
 
-1. **Metal runtime 与 capability（探测已完成）**：设备、family、threadgroup/working-set limits 已进入报告；下一步是 shader 构建与 command buffer 双计时；
-2. **标准 GPU GEMM**：MPS FP32 已实现并正确处理行跨度；FP16 需先解决公开报告中的未知累加语义；自定义 kernel 只作为可审计研究基线；
-3. **bandwidth workload**：大工作集 copy/read/write，明确 measured 与 effective 指标；
-4. **suite/reporting**：多后端轮转、热漂移信号、PNG 派生图；
-5. **INT8/W4A16**：先格式 reference 与属性测试，再写 fused Metal kernel。
+1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 收集 M1/M2 与 M3/M4 两类 full 归档；当前仓库没有通过归档；
+2. **报告语义缺口**：将 activation datatype 独立于 storage/compute/accumulator 结构化，并记录 Accelerate 线程/QoS 与可获得的供电状态；
+3. **正确性缺口**：为标准浮点 kernel 定义并覆盖零值、极值及 NaN/Inf 策略，而不临时放宽容差；
+4. **end-to-end 扩展**：另行定义 GPU upload、execution、synchronization、readback 的完整计时边界；
+5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
 
 报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v4
 GEMM `compare`（兼容键、validation、原始样本检查，终端/JSON 差值）已实现。
+逐阶段实现与证据状态见 [`COMPLETION_AUDIT.md`](COMPLETION_AUDIT.md)；“已实现”不等于通过 Apple 实机 platform gate。
