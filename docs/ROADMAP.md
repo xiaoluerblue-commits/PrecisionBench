@@ -49,7 +49,7 @@
 
 ## Phase 2B — 独立带宽与图表
 
-- 大工作集 Metal copy workload（已实现，待实机验证）；read/write 待实现；
+- 大工作集 Metal read/write compute workload 与 blit copy（已实现，待实机验证）；
 - CPU streaming read/write/copy reference（已实现，算法字节语义）；
 - suite 轮转顺序和热漂移检测；
 - bandwidth 逐样本 PNG 派生图表（已实现）。

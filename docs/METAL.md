@@ -31,10 +31,16 @@ Known limitations:
   into an FP32 accumulator. Its validation reference uses FP16-rounded operands and a fixed 3%
   relative tolerance with a conservative K-scaled absolute bound. It has an odd-shape macOS test,
   but remains unverified until run on Apple hardware.
-- Metal blit copy counts one source read plus one destination write per byte. It records synchronized
-  wall samples and command-buffer device samples independently, validates destination sentinels,
-  and never describes counted traffic as counter-observed DRAM traffic. Metal streaming read/write
-  are intentionally unsupported for now.
+- Metal blit copy counts one source read plus one destination write per allocated byte. The compute
+  read kernel traverses every allocated `u64` and writes one wrapping checksum per grid thread;
+  validation reproduces every partition on the CPU, so the read cannot be discarded. The compute
+  write kernel changes its sequence value every warm-up and measured run, writes a deterministic
+  index-dependent pattern, and validates first/middle/last sentinels after synchronization. Read and
+  write each count exactly one allocated working set. A non-eight-byte-aligned request is rounded up
+  to a complete `u64`, with requested and allocated byte counts both reported. All three paths record
+  synchronized wall samples and command-buffer device samples independently and never describe
+  counted traffic as counter-observed DRAM traffic. Users control `--bytes` and must choose a working
+  set materially larger than the cache relevant to their experiment.
 - Runtime shader compilation requires a functioning system Metal compiler API.
 - Command-buffer timestamps cover the command buffer's GPU interval, not CPU submission or wait.
 - A command buffer whose final status is not `Completed` fails the benchmark; failed work is never

@@ -105,14 +105,19 @@ cargo run --release -- gemm --backend metal-fp16 --m 257 --n 259 --k 255 \
 
 wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal 提供有效 command-buffer 时间戳时，报告另存 device/kernel latency。shader 使用运行时编译，pipeline 创建位于正式计时之外。FP16 backend 明确把每个乘积舍入到 FP16、再以 FP32 累加，不能与其他 accumulator 路径混排。
 
-Metal streaming 当前只可靠开放 blit copy：
+macOS 上 Metal streaming 提供可审计的 compute read/write kernel，并为 copy 保留 blit 路径：
 
 ```bash
 cargo run --release -- bandwidth --backend metal --operation copy \
   --bytes 268435456 --min-runs 20 --min-duration 2
 ```
 
-它按每字节一次源读取加一次目标写入计数，同时保存 synchronized wall 和可用的 command-buffer device 时间。这是 explicit counted traffic，不是 memory-controller counter 或精确 DRAM 流量。Metal read/write 尚未实现，显式请求会返回 unsupported。
+将 `--operation` 改为 `read` 或 `write` 可测对应 streaming kernel。read 将每个
+`u64` 纳入可验证的分片 checksum，write 每轮使用变化的 pattern 并在结束后验证
+首/中/尾 sentinel。非 8 字节对齐的请求向上取整为完整 `u64`；报告同时保留请求值、
+实际分配值和严格按实际元素访问计数的字节数。工作集大小完全由 `--bytes` 控制，使用者
+应选择显著大于目标设备 cache 的值。所有 GB/s 都是 explicit counted traffic，不是
+memory-controller counter 所见的精确 DRAM 带宽。
 
 ## 输出语义
 
@@ -144,7 +149,7 @@ cargo run --release -- bandwidth --backend metal --operation copy \
 | BF16 | 规划中 |
 | GGUF IQ GPU kernel | 规范锁定前不实现 |
 | CPU streaming read/write/copy reference | 已实现 |
-| Metal streaming copy | 已实现（需在 macOS 实机验证；read/write 规划中） |
+| Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |
 
 ## 可复现性
 

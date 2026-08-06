@@ -124,20 +124,16 @@ impl StreamingBackend for StreamingCpu {
 
 #[cfg(target_os = "macos")]
 struct StreamingMetal {
-    copy: crate::backend::metal_bandwidth::MetalCopy,
+    workload: crate::backend::metal_bandwidth::MetalBandwidth,
+    operation: BandwidthOperation,
     last_device_ms: Option<f64>,
 }
 
 #[cfg(target_os = "macos")]
 impl StreamingBackend for StreamingMetal {
     fn execute(&mut self, operation: BandwidthOperation) -> Result<()> {
-        if operation != BandwidthOperation::Copy {
-            return Err(Error::UnsupportedBandwidthBackend {
-                backend: BandwidthBackendKind::Metal,
-                reason: "the Metal backend currently implements only copy",
-            });
-        }
-        self.last_device_ms = self.copy.execute()?;
+        debug_assert_eq!(operation, self.operation);
+        self.last_device_ms = self.workload.execute()?;
         Ok(())
     }
 
@@ -146,14 +142,23 @@ impl StreamingBackend for StreamingMetal {
     }
 
     fn validate(&self) -> Result<()> {
-        self.copy.validate()
+        self.workload.validate()
     }
 
     fn descriptor(&self) -> BandwidthBackend {
         BandwidthBackend {
-            name: "metal-blit-copy",
+            name: match self.operation {
+                BandwidthOperation::Read => "custom-metal-stream-read",
+                BandwidthOperation::Write => "custom-metal-stream-write",
+                BandwidthOperation::Copy => "metal-blit-copy",
+            },
             device: "GPU/Metal-unified-memory",
-            execution_mode: "synchronized-blit-copy",
+            execution_mode: match self.operation {
+                BandwidthOperation::Copy => "synchronized-blit-copy",
+                BandwidthOperation::Read | BandwidthOperation::Write => {
+                    "synchronized-auditable-compute-kernel"
+                }
+            },
             timing_scope: "synchronized wall; command-buffer device time separately",
             traffic_scope: "explicit source-read plus destination-write bytes; not counter DRAM traffic",
         }
@@ -287,7 +292,7 @@ impl BandwidthReport {
             self.workload.measured_bytes_definition
         );
         println!(
-            "NOTE: this CPU streaming reference does not use memory-controller counters; cache, write allocation, and system traffic are not claimed as measured DRAM bytes."
+            "NOTE: this workload does not use memory-controller counters; cache, write allocation, and system traffic are not claimed as measured DRAM bytes."
         );
     }
 
@@ -386,11 +391,7 @@ fn create_auto_backend(
     elements: usize,
     seed: u64,
 ) -> Result<Box<dyn StreamingBackend>> {
-    if operation == BandwidthOperation::Copy {
-        create_metal_backend(operation, elements, seed)
-    } else {
-        Ok(Box::new(StreamingCpu::new(elements, seed)))
-    }
+    create_metal_backend(operation, elements, seed)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -408,14 +409,9 @@ fn create_metal_backend(
     elements: usize,
     seed: u64,
 ) -> Result<Box<dyn StreamingBackend>> {
-    if operation != BandwidthOperation::Copy {
-        return Err(Error::UnsupportedBandwidthBackend {
-            backend: BandwidthBackendKind::Metal,
-            reason: "the Metal backend currently implements only copy",
-        });
-    }
     Ok(Box::new(StreamingMetal {
-        copy: crate::backend::metal_bandwidth::MetalCopy::new(elements, seed)?,
+        workload: crate::backend::metal_bandwidth::MetalBandwidth::new(operation, elements, seed)?,
+        operation,
         last_device_ms: None,
     }))
 }
