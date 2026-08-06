@@ -145,6 +145,19 @@ memory-controller counter 所见的精确 DRAM 带宽。
 
 ## 输出语义
 
+GEMM 可用 `--export-png run.png --png-metric operation-rate` 导出无系统字体依赖的
+逐样本派生图；也可选择 `latency`。图内保留 wall/device 图例和准确单位，原始 JSON
+样本仍是权威数据源。两个 schema-v4 GEMM 报告可严格比较：
+
+```bash
+precision-bench compare baseline.json candidate.json
+precision-bench compare baseline.json candidate.json --json
+```
+
+只有 workload、timing scope、backend、storage、compute、accumulator 完全相同，且
+两侧 validation 和原始样本有效时才输出差值。bandwidth、decode、未知 schema 和
+不完整 device timing 会被拒绝。
+
 - `GFLOP/s` 是按逻辑 GEMM 工作量 `2 × M × N × K` 计算的 achieved throughput。
 - 延迟百分位来自未经截尾的原始样本；trimmed mean 只用于稳健均值。
 - 报告保存每轮样本、构建版本、后端、存储类型、计算类型和执行模式。
@@ -170,7 +183,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | FP32 CPU reference GEMM | 已实现 |
 | 预热、原始样本、稳健统计 | 已实现 |
 | 抽样结果正确性校验 | 已实现 |
-| JSON/CSV 导出与 bandwidth PNG 派生图 | 已实现 |
+| JSON/CSV 导出、bandwidth/GEMM PNG 派生图与严格 GEMM compare | 已实现 |
 | Accelerate FP32 SGEMM | 已实现（需在 macOS 验证） |
 | 自定义 Metal FP32（运行时 shader） | 已实现（需在 macOS 实机验证） |
 | 自定义 Metal FP16/FP32 accumulator | 已实现（需在 macOS 实机验证） |

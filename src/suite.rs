@@ -116,6 +116,8 @@ pub fn run(args: SuiteArgs) -> Result<()> {
                 seed: args.seed,
                 export_json: None,
                 export_csv: None,
+                export_png: None,
+                png_metric: crate::cli::GemmPlotMetric::OperationRate,
             })
             .map(|report| SuiteResult::GemmCompleted {
                 sequence,

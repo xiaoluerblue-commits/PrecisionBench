@@ -5,15 +5,14 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
-
 use crate::{
     backend::{BackendDescriptor, GemmShape, QuantizationDescriptor, Validation},
     benchmark::statistics::Statistics,
-    cli::BackendKind,
+    cli::{BackendKind, GemmPlotMetric},
     error::Result,
     hardware::HardwareInfo,
 };
+use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 pub struct ReportMetadata {
@@ -86,7 +85,7 @@ pub struct BackendReport {
 }
 
 /// Exact semantic identity required before throughput values may be ranked.
-#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, serde::Deserialize)]
 pub struct ComparisonKey {
     pub workload: String,
     pub timing_scope: String,
@@ -297,6 +296,36 @@ impl BenchmarkReport {
         }
         writer.flush()?;
         Ok(())
+    }
+
+    pub fn write_png(&self, path: &Path, metric: GemmPlotMetric) -> Result<()> {
+        let (wall, device, unit, title) = match metric {
+            GemmPlotMetric::Latency => (
+                self.samples_ms.clone(),
+                self.device_samples_ms.clone(),
+                "ms",
+                "GEMM latency by recorded run",
+            ),
+            GemmPlotMetric::OperationRate => {
+                let rate = |milliseconds: &f64| {
+                    self.workload.algorithmic_operations as f64 / (*milliseconds / 1_000.0) / 1.0e9
+                };
+                let unit = if self.backend.accumulator_datatype == "INT32" {
+                    "G integer op/s"
+                } else if self.backend.quantization.is_some() {
+                    "equivalent GFLOP/s"
+                } else {
+                    "GFLOP/s"
+                };
+                (
+                    self.samples_ms.iter().map(rate).collect(),
+                    self.device_samples_ms.iter().map(rate).collect(),
+                    unit,
+                    "GEMM algorithmic operation rate by recorded run",
+                )
+            }
+        };
+        crate::report_plot::write_sample_plot(path, title, unit, &wall, &device)
     }
 }
 

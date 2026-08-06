@@ -14,6 +14,8 @@ use statistics::Statistics;
 pub fn run_gemm(args: GemmArgs) -> Result<()> {
     let export_json = args.export_json.clone();
     let export_csv = args.export_csv.clone();
+    let export_png = args.export_png.clone();
+    let png_metric = args.png_metric;
     let report = measure_gemm(args)?;
     report.print_terminal();
     if let Some(path) = export_json {
@@ -23,6 +25,10 @@ pub fn run_gemm(args: GemmArgs) -> Result<()> {
     if let Some(path) = export_csv {
         report.write_csv(&path)?;
         println!("CSV samples: {}", path.display());
+    }
+    if let Some(path) = export_png {
+        report.write_png(&path, png_metric)?;
+        println!("PNG chart: {}", path.display());
     }
     Ok(())
 }
