@@ -102,6 +102,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
                 m: args.m,
                 n: args.n,
                 k: args.k,
+                group_size: args.group_size,
                 min_runs: args.min_runs,
                 min_duration: args.min_duration,
                 max_runs: args.max_runs,
@@ -117,6 +118,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
             })
         } else {
             bandwidth::measure(BandwidthArgs {
+                backend: crate::cli::BandwidthBackendKind::CpuReference,
                 operation: bandwidth_operation(workload),
                 bytes: args.bandwidth_bytes,
                 min_runs: args.min_runs,

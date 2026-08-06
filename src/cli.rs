@@ -38,6 +38,9 @@ pub struct SuiteArgs {
     pub n: usize,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
     pub k: usize,
+    /// K-axis weights per scale when a W4A16 backend is included.
+    #[arg(long, default_value_t = 32, value_parser = positive_usize)]
+    pub group_size: usize,
     /// Working-set bytes for bandwidth workload cases.
     #[arg(long, default_value_t = 268_435_456, value_parser = positive_usize)]
     pub bandwidth_bytes: usize,
