@@ -106,6 +106,7 @@ impl GemmBackend for MpsFp32 {
             name: "mps-matrix-multiplication-fp32",
             device: "GPU/MPS",
             storage_datatype: "FP32",
+            activation_datatype: "FP32",
             compute_datatype: "FP32",
             accumulator_datatype: "FP32",
             execution_mode: "system-library",

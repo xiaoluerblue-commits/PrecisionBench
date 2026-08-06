@@ -169,37 +169,35 @@ the explicitly optional MLX path remains unavailable.
   invalid validation inputs.
 - Hardware discovery prefers unknown over guessed GPU cores/bandwidth, and BF16
   capability is evidence-layered.
+- Activation datatype is a first-class backend/report/comparison-key field for
+  every GEMM path; schema validation and compatibility checks require it independently
+  of compute prose and quantization activation bits.
 
 ### Incomplete or contradictory against DESIGN
 
 1. **No repository real-device evidence.** The validation protocol exists, but
    neither required hardware-class full manifest is present or linked from a
    release record. No Apple phase passes the platform gate.
-2. **Activation datatype is not a first-class GEMM report field.** DESIGN lists
-   storage, activation, compute and accumulator separately. `BackendDescriptor`
-   has storage/compute/accumulator but no independent activation datatype;
-   quantized descriptors only provide `activation_bits`. Some prose embeds FP16
-   activation inside `compute_datatype`, which is not structurally equivalent.
-3. **Special floating-value kernel coverage is incomplete.** Quantizer tests
+2. **Special floating-value kernel coverage is incomplete.** Quantizer tests
    reject non-finite inputs and integer tests cover extremes, but standard
    FP32/FP16/BF16 GEMM kernels predominantly use deterministic finite random
    inputs. There is no systematic zero/extreme/NaN/Inf kernel suite as required
    by DESIGN section 6. NaN/Inf acceptance policy also needs an explicit expected
    comparison rule before such performance results can be validated.
-4. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
+3. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
    provides descriptor/run/device-time/validation, but capability query and
    prepare/synchronize are not independent trait operations. Current constructors
    and synchronized `run` are functional, yet the stated unified lifecycle is
    not literally implemented.
-5. **Accelerate execution context metadata is absent.** Thread settings and QoS
+4. **Accelerate execution context metadata is absent.** Thread settings and QoS
    requested by DESIGN section 4.2 are not serialized.
-6. **Power state is not in benchmark reports.** The macOS validation archive
+5. **Power state is not in benchmark reports.** The macOS validation archive
    probes `pmset`, but ordinary report `HardwareInfo` does not record plugged-in
    or Low Power Mode state (Metal's `is_low_power` describes device character,
    not current system power mode).
-7. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
+6. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
    transfer/readback-inclusive GPU measurement remains undefined.
-8. **Default ranking is not a completed product surface.** Compatibility and
+7. **Default ranking is not a completed product surface.** Compatibility and
    compare protections exist, but the project does not yet publish a default
    cross-format ranking—which is appropriate while Apple platform gates remain
    open.

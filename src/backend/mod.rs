@@ -258,6 +258,7 @@ pub struct BackendDescriptor {
     pub name: &'static str,
     pub device: &'static str,
     pub storage_datatype: &'static str,
+    pub activation_datatype: &'static str,
     pub compute_datatype: &'static str,
     pub accumulator_datatype: &'static str,
     pub execution_mode: &'static str,

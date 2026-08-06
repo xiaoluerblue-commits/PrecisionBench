@@ -24,7 +24,7 @@ pub struct ReportMetadata {
 impl ReportMetadata {
     pub fn now() -> Self {
         Self {
-            schema_version: 5,
+            schema_version: 6,
             tool_version: env!("CARGO_PKG_VERSION"),
             unix_timestamp_seconds: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -77,6 +77,7 @@ pub struct BackendReport {
     pub name: &'static str,
     pub device: &'static str,
     pub storage_datatype: &'static str,
+    pub activation_datatype: &'static str,
     pub compute_datatype: &'static str,
     pub accumulator_datatype: &'static str,
     pub execution_mode: &'static str,
@@ -92,6 +93,7 @@ pub struct ComparisonKey {
     pub timing_scope: String,
     pub backend: String,
     pub storage_datatype: String,
+    pub activation_datatype: String,
     pub compute_datatype: String,
     pub accumulator_datatype: String,
     pub algorithmic_operation_semantics: String,
@@ -151,6 +153,7 @@ impl BenchmarkReport {
             timing_scope: self.backend.timing_scope.to_owned(),
             backend: self.backend.name.to_owned(),
             storage_datatype: self.backend.storage_datatype.to_owned(),
+            activation_datatype: self.backend.activation_datatype.to_owned(),
             compute_datatype: self.backend.compute_datatype.to_owned(),
             accumulator_datatype: self.backend.accumulator_datatype.to_owned(),
             algorithmic_operation_semantics: self.workload.algorithmic_operation_semantics.into(),
@@ -207,6 +210,7 @@ impl BenchmarkReport {
                 name: backend.name,
                 device: backend.device,
                 storage_datatype: backend.storage_datatype,
+                activation_datatype: backend.activation_datatype,
                 compute_datatype: backend.compute_datatype,
                 accumulator_datatype: backend.accumulator_datatype,
                 execution_mode: backend.execution_mode,
@@ -233,9 +237,10 @@ impl BenchmarkReport {
             self.workload.algorithmic_operations as f64 / 1.0e9
         );
         println!(
-            "Backend: {} | storage={} compute={} accumulator={} | mode={}",
+            "Backend: {} | storage={} activation={} compute={} accumulator={} | mode={}",
             self.backend.name,
             self.backend.storage_datatype,
+            self.backend.activation_datatype,
             self.backend.compute_datatype,
             self.backend.accumulator_datatype,
             self.backend.execution_mode
@@ -378,6 +383,7 @@ mod tests {
                 name: "test",
                 device: "CPU",
                 storage_datatype: "FP32",
+                activation_datatype: "FP32",
                 compute_datatype: "FP32",
                 accumulator_datatype: "FP32",
                 execution_mode: "reference",

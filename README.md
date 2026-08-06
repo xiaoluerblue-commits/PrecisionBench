@@ -214,14 +214,14 @@ memory-controller counter 所见的精确 DRAM 带宽。
 
 GEMM 可用 `--export-png run.png --png-metric operation-rate` 导出无系统字体依赖的
 逐样本派生图；也可选择 `latency`。图内保留 wall/device 图例和准确单位，原始 JSON
-样本仍是权威数据源。两个 schema-v5 GEMM/decode-GEMM 报告可严格比较：
+样本仍是权威数据源。两个 schema-v6 GEMM/decode-GEMM 报告可严格比较：
 
 ```bash
 precision-bench compare baseline.json candidate.json
 precision-bench compare baseline.json candidate.json --json
 ```
 
-只有 workload、timing scope、backend、storage、compute、accumulator、operation
+只有 workload、timing scope、backend、storage、activation、compute、accumulator、operation
 semantics/unit 和完整 quantization identity 完全相同，且两侧 validation 和原始样本
 有效时才输出差值。不同 group size 也不兼容；bandwidth、decode、未知 schema 和不完整
 device timing 会被拒绝。
@@ -232,7 +232,9 @@ device timing 会被拒绝。
 - W4A16、MXFP4、IQ2_XXS、IQ3_XXS 及 CPU W8A16 在算子内进行存储解码，明确归类为
   `decode-gemm`，单位为 `equivalent GFLOP/s`。
 - 延迟百分位来自未经截尾的原始样本；trimmed mean 只用于稳健均值。
-- 报告保存每轮样本、构建版本、后端、存储类型、计算类型和执行模式。
+- 报告保存每轮样本、构建版本、后端、storage datatype、activation datatype、compute
+  datatype、accumulator datatype 和执行模式；activation 不依赖 compute prose 或
+  quantization activation bits 推断。
 - 未来低比特格式会区分 storage datatype 与 executed datatype。软件解码 FP4 不会被标记成原生 FP4 TOPS。
 - GEMM 的逻辑字节数不会冒充物理 DRAM 带宽；带宽将由独立 workload 测量。
 

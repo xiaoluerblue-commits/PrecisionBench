@@ -134,8 +134,8 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
     if not isinstance(samples, list) or not samples:
         return "report has no authoritative wall samples"
     metadata = report.get("metadata")
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != 5:
-        return "report schema_version is not supported schema v5"
+    if not isinstance(metadata, dict) or metadata.get("schema_version") != 6:
+        return "report schema_version is not supported schema v6"
     workload = report.get("workload")
     if not isinstance(workload, dict):
         return "report workload is not an object"
@@ -154,6 +154,12 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
             return "GEMM report has no explicit operation semantics"
         if not isinstance(unit, str) or not unit:
             return "GEMM report has no explicit operation-rate unit"
+        backend = report.get("backend")
+        if not isinstance(backend, dict):
+            return "GEMM report backend is not an object"
+        activation = backend.get("activation_datatype")
+        if not isinstance(activation, str) or not activation:
+            return "GEMM report has no structural activation datatype"
     validation = report.get("validation")
     if validation is not None:
         if not isinstance(validation, dict):

@@ -6,7 +6,7 @@
 
 每个批次均需通过四个门：
 
-1. `semantic gate`：storage/compute/accumulator、执行模式和计时范围完整；
+1. `semantic gate`：storage/activation/compute/accumulator、执行模式和计时范围完整；
 2. `correctness gate`：reference、非对齐尺寸和格式边界测试通过；
 3. `measurement gate`：真实工作同步，原始样本和停止原因入报告；
 4. `platform gate`：Linux CI 构建，macOS 对应硬件实测。未经过 Mac 的实现只能标为 implemented/unverified。
@@ -128,13 +128,15 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 ## 近期开发批次
 
 1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 收集 M1/M2 与 M3/M4 两类 full 归档；当前仓库没有通过归档；
-2. **报告语义缺口**：将 activation datatype 独立于 storage/compute/accumulator 结构化，并记录 Accelerate 线程/QoS 与可获得的供电状态；
+2. **报告语义缺口**：记录 Accelerate 线程/QoS 与可获得的供电状态；
 3. **正确性缺口**：为标准浮点 kernel 定义并覆盖零值、极值及 NaN/Inf 策略，而不临时放宽容差；
 4. **end-to-end 扩展**：另行定义 GPU upload、execution、synchronization、readback 的完整计时边界；
 5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
 
-报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v5
+报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v6
 GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validation、原始样本检查，
 终端/JSON 差值）已实现。suite trend 使用通用 giga-operations 字段并显式记录 semantics
 与 unit，不再以 `gflops` 命名整数路径。
+Backend/report/comparison key 已将 activation datatype 独立结构化；它不再埋于 compute
+文本，也不由 quantization activation bits 代替。
 逐阶段实现与证据状态见 [`COMPLETION_AUDIT.md`](COMPLETION_AUDIT.md)；“已实现”不等于通过 Apple 实机 platform gate。

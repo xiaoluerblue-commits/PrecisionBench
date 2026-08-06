@@ -111,6 +111,7 @@ impl GemmBackend for MetalMxFp4 {
             name: "custom-metal-ocp-mxfp4-fused",
             device: "GPU/Metal",
             storage_datatype: "OCP MXFP4 E2M1 packed low-nibble-first, block32 E8M0 scale",
+            activation_datatype: "FP16",
             compute_datatype: "software E2M1/E8M0 decode; FP16 activation converted to FP32 multiply",
             accumulator_datatype: "FP32",
             execution_mode: "fused decode-compute (not native FP4/NVFP4)",

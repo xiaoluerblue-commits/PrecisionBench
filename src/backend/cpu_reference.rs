@@ -35,6 +35,7 @@ impl GemmBackend for CpuReference {
             name: "cpu-reference",
             device: "CPU",
             storage_datatype: "FP32",
+            activation_datatype: "FP32",
             compute_datatype: "FP32",
             accumulator_datatype: "FP32",
             execution_mode: "reference",

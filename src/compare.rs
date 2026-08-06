@@ -13,7 +13,7 @@ use crate::{
     report::{ComparisonKey, QuantizationComparisonKey},
 };
 
-const SUPPORTED_SCHEMA_VERSION: u32 = 5;
+const SUPPORTED_SCHEMA_VERSION: u32 = 6;
 
 #[derive(Debug, Deserialize)]
 struct GemmReportInput {
@@ -42,6 +42,7 @@ struct WorkloadInput {
 struct BackendInput {
     name: String,
     storage_datatype: String,
+    activation_datatype: String,
     compute_datatype: String,
     accumulator_datatype: String,
     timing_scope: String,
@@ -145,6 +146,7 @@ fn validate_input(path: &Path, report: &GemmReportInput) -> Result<()> {
     if report.workload.algorithmic_operations == 0
         || report.workload.algorithmic_operation_semantics.is_empty()
         || report.workload.operation_rate_unit.is_empty()
+        || report.backend.activation_datatype.is_empty()
         || report.samples_ms.is_empty()
         || report
             .samples_ms
@@ -233,6 +235,7 @@ fn key(report: &GemmReportInput) -> ComparisonKey {
         timing_scope: report.backend.timing_scope.clone(),
         backend: report.backend.name.clone(),
         storage_datatype: report.backend.storage_datatype.clone(),
+        activation_datatype: report.backend.activation_datatype.clone(),
         compute_datatype: report.backend.compute_datatype.clone(),
         accumulator_datatype: report.backend.accumulator_datatype.clone(),
         algorithmic_operation_semantics: report.workload.algorithmic_operation_semantics.clone(),

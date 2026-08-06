@@ -192,7 +192,7 @@ pub fn run(args: SuiteArgs) -> Result<()> {
             ordering: "cyclic-rotation",
             rounds: args.rounds,
             seed: args.seed,
-            comparison_rule: "rank only passed validation with identical workload/timing/backend/storage/compute/accumulator/operation-semantics/unit/quantization identity",
+            comparison_rule: "rank only passed validation with identical workload/timing/backend/storage/activation/compute/accumulator/operation-semantics/unit/quantization identity",
         },
         thermal_observation: ThermalObservation {
             temperature: "unknown",
@@ -391,6 +391,7 @@ mod tests {
             timing_scope: "wall".into(),
             backend: "a".into(),
             storage_datatype: "FP32".into(),
+            activation_datatype: "FP32".into(),
             compute_datatype: "FP32".into(),
             accumulator_datatype: "FP32".into(),
             algorithmic_operation_semantics: crate::backend::FLOAT_GEMM_SEMANTICS.into(),

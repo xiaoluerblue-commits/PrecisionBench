@@ -99,6 +99,7 @@ impl GemmBackend for MetalW8A8I32 {
             name: "custom-metal-w8a8-i32",
             device: "GPU/Metal",
             storage_datatype: "signed INT8 A and B",
+            activation_datatype: "signed INT8",
             compute_datatype: "scalar INT8 integer multiply",
             accumulator_datatype: "INT32",
             execution_mode: "custom integer kernel (instruction selection unspecified)",
