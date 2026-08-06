@@ -2,11 +2,13 @@ mod backend;
 mod bandwidth;
 mod benchmark;
 mod cli;
+mod compare;
 mod decode;
 mod error;
 pub mod format;
 mod hardware;
 mod report;
+mod report_plot;
 mod suite;
 
 use std::process::ExitCode;
@@ -41,5 +43,6 @@ fn run() -> Result<()> {
         Command::Bandwidth(args) => bandwidth::run(args),
         Command::Decode(args) => decode::run(args),
         Command::Suite(args) => suite::run(args),
+        Command::Compare(args) => compare::run(args),
     }
 }

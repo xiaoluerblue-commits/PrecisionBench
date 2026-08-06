@@ -147,4 +147,15 @@ JSON schema 在发布后版本化，并始终包含原始样本。终端表格�
 
 带宽 PNG 展示每个原始 latency 样本派生出的 counted GB/s 趋势，用于观察抖动和潜在热漂移；JSON 中的原始样本仍是权威数据。当前 PNG 为保证无字体的 headless 环境也能稳定生成，只绘制按运行顺序排列的趋势线；数值、单位和轴语义保存在同次导出的 JSON/CSV 中。
 
+GEMM PNG 可选择 synchronized wall/device latency（`ms`），或由每个原始样本与
+`algorithmic_operations` 派生的 operation rate。图内必须携带单位、wall/device
+图例及运行序号语义，且绘图不得依赖宿主机字体安装。量化路径标为
+`equivalent GFLOP/s`，INT32 路径标为 `G integer op/s`。
+
+`compare` 只读取当前明确支持的版本化 GEMM JSON。两侧均须有非空有限的 wall
+samples 和有效 validation；device samples 如参与比较，必须两侧存在并与 wall
+一一对应。只有 `ComparisonKey` 完全一致且 operation semantics 相同时才输出由原始
+样本重新派生的延迟和 operation-rate 差值。bandwidth、decode、未知 schema 或语义
+不兼容报告必须拒绝。
+
 任何排名必须只比较兼容的 workload、timing scope、backend 类别、compute/accumulator 类型与正确性状态。

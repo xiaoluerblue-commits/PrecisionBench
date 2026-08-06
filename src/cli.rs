@@ -21,6 +21,22 @@ pub enum Command {
     Decode(DecodeArgs),
     /// Run a reproducible, rotated multi-backend/workload experiment.
     Suite(SuiteArgs),
+    /// Compare two compatible, validated versioned GEMM JSON reports.
+    Compare(CompareArgs),
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct CompareArgs {
+    /// Baseline versioned GEMM JSON report.
+    pub baseline: PathBuf,
+    /// Candidate versioned GEMM JSON report.
+    pub candidate: PathBuf,
+    /// Print the comparison as JSON instead of human-readable text.
+    #[arg(long)]
+    pub json: bool,
+    /// Also write the structured comparison to this JSON file.
+    #[arg(long)]
+    pub export_json: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Args)]
@@ -195,6 +211,18 @@ pub struct GemmArgs {
     pub export_json: Option<PathBuf>,
     #[arg(long)]
     pub export_csv: Option<PathBuf>,
+    /// Derived PNG trend view. Raw JSON samples remain authoritative.
+    #[arg(long)]
+    pub export_png: Option<PathBuf>,
+    /// Quantity plotted by `--export-png`.
+    #[arg(long, value_enum, default_value_t = GemmPlotMetric::OperationRate)]
+    pub png_metric: GemmPlotMetric,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+pub enum GemmPlotMetric {
+    Latency,
+    OperationRate,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
