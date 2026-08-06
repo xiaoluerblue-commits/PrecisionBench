@@ -1,0 +1,68 @@
+# Apple Silicon 实机验收协议
+
+本协议用于把“代码可交叉编译”推进到“已在真实 Apple Silicon 验证”。仓库中的实现状态
+不会因为 Linux dry-run 或 Apple target 交叉编译而自动变成实机已验证。
+
+## 验收矩阵
+
+至少收集两类机器的独立归档：一台 M1/M2 和一台 M3/M4。每台机器运行同一条命令：
+
+```bash
+python3 scripts/validate_macos.py --profile full
+```
+
+默认 full profile 执行：
+
+- `info --json`，其中包含 Metal device/family 与分层 BF16 probe；
+- Accelerate、MPS、Metal FP32、FP16、BF16-storage、W4A16、W8A8、MXFP4 和 pinned
+  IQ2_XXS 的 `7×9×35` odd-shape GEMM；
+- 上述全部 GEMM backend 的单轮 `4096×4096×4096` allocation/execution smoke；
+- Metal read、write、blit copy，默认 256 MiB 工作集；
+- W4A16、MXFP4、IQ2_XXS、IQ3_XXS CPU decode reference。
+
+4096 custom scalar kernel 可能很慢，且统一内存压力较大。这是故意保留的 smoke gate；
+不能跑完时应保留 `failed` 归档，不能删除 case 后宣称 full 验收。开发期间可使用
+`--profile quick` 跳过 4096 cases，或用 `--bandwidth-bytes` 调整带宽工作集，但 quick
+结果不能替代 full 验收。
+
+## 归档内容与退出状态
+
+默认结果写入 `validation-artifacts/<UTC timestamp>/`（该目录应作为 CI artifact 或附在
+release 记录中，不建议提交大型样本到 Git）：
+
+```text
+environment.json       # OS、芯片、内存、供电、Xcode/SDK、Rust、Git、binary SHA-256
+info.json              # PrecisionBench structured capability evidence
+manifest.json          # 完整执行清单、命令、case 状态和原因
+logs/*.stdout|stderr   # 每个 case 的原始控制台输出
+reports/*.json         # 原始 versioned report 与 wall/device samples
+```
+
+每个成功 report 必须能解析、包含 schema version 和非空 wall samples；具有 validation
+对象的 workload 还必须包含数值误差字段。CLI validation 失败会使 case 失败。
+
+脚本退出码严格区分：
+
+- `0`：全部执行并通过；
+- `1`：至少一个 build、执行、report 或 validation 失败；
+- `2`：没有普通失败，但至少一个 case 为 `unsupported`，整体状态为
+  `incomplete-unsupported`；
+- `64`：不在 Darwin arm64 上运行，拒绝创建实机验收声明。
+
+`unsupported` 是有效的能力观察，但不是通过。例如 M1/M2 上 BF16 shader 不受支持时，
+case 和整体归档必须保持 unsupported/incomplete；M3/M4 也必须以实际 probe 和 pipeline
+结果为准，不能按芯片名字推断。
+
+## Dry-run 与人工复核
+
+维护者可在非 macOS CI 静态验证 case matrix：
+
+```bash
+python3 scripts/validate_macos.py --profile full --dry-run \
+  --allow-non-macos-dry-run --output /tmp/precisionbench-plan
+```
+
+dry-run manifest 固定记录 `platform_verified=false`、`status=not-run`，所有 case 均为
+`not-run`，没有任何硬件结论。正式归档复核时还应确认：Git 工作区状态、供电状态、
+SDK 版本、raw wall/device sample 数量、validation 指标，以及所有 unsupported/failed
+原因。M1/M2 与 M3/M4 两份 full 归档都完整后，才可单独提交文档变更更新对应阶段状态。

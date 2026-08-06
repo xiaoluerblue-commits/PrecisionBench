@@ -17,6 +17,17 @@ cargo run --release -- gemm --backend auto --m 256 --n 256 --k 256 \
   --min-runs 20 --min-duration 1 --max-runs 1000 --warmup 3
 ```
 
+在真实 Apple Silicon 上执行完整验收并归档环境、执行清单、日志与原始 JSON：
+
+```bash
+python3 scripts/validate_macos.py --profile full
+```
+
+该协议要求分别在 M1/M2 与 M3/M4 至少各运行一份 full 归档。任何 unsupported 都会
+得到非零退出码和 `incomplete-unsupported` 状态，不会伪装成通过；Linux dry-run 只
+检查 case matrix，明确记录 `platform_verified=false`。详见
+[实机验收协议](docs/MACOS_VALIDATION.md)。
+
 最小的跨平台 end-to-end 场景与 kernel-only GEMM 分开运行：
 
 ```bash
