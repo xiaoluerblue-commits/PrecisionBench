@@ -6,8 +6,8 @@
 
 ```bash
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --all-features
 cargo run --release -- gemm --backend cpu-reference --m 64 --n 65 --k 63 \
   --min-runs 5 --min-duration 0 --max-runs 5 --warmup 1
 ```
@@ -17,3 +17,8 @@ cargo run --release -- gemm --backend cpu-reference --m 64 --n 65 --k 63 \
 Apple backend 的实机验收使用 `python3 scripts/validate_macos.py --profile full`，并按
 [`MACOS_VALIDATION.md`](MACOS_VALIDATION.md) 保存完整归档。交叉编译或 dry-run 不能
 用于把 ROADMAP 状态改成“实机已验证”。
+
+GitHub Actions 的 Linux job 执行上述门禁并静态生成 macOS validation dry-run manifest。
+macOS job 只为 `aarch64-apple-darwin` 编译、链接 Apple-only API 和测试目标，不执行性能工作量，因此也不构成
+`MACOS_VALIDATION.md` 定义的 M1/M2 或 M3/M4 实机验收。依赖解析必须使用已提交的
+`Cargo.lock`；CI 和正式验收构建均使用 `--locked`，锁文件变化应作为普通代码变更审查。

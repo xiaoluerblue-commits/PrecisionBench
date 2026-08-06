@@ -207,7 +207,7 @@ def main() -> int:
     binary = args.binary or repository / "target" / "release" / "precision-bench"
     write_json(archive / "environment.json", environment(binary, repository))
     if not args.dry_run and args.binary is None:
-        build = subprocess.run(("cargo", "build", "--release", "--all-features"), cwd=repository,
+        build = subprocess.run(("cargo", "build", "--locked", "--release", "--all-features"), cwd=repository,
                                text=True, capture_output=True, check=False)
         (archive / "logs" / "build.stdout").write_text(build.stdout, encoding="utf-8")
         (archive / "logs" / "build.stderr").write_text(build.stderr, encoding="utf-8")

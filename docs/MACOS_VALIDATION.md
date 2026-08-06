@@ -66,3 +66,8 @@ dry-run manifest 固定记录 `platform_verified=false`、`status=not-run`，所
 `not-run`，没有任何硬件结论。正式归档复核时还应确认：Git 工作区状态、供电状态、
 SDK 版本、raw wall/device sample 数量、validation 指标，以及所有 unsupported/failed
 原因。M1/M2 与 M3/M4 两份 full 归档都完整后，才可单独提交文档变更更新对应阶段状态。
+
+GitHub Actions 的 macOS compile job 只为 `aarch64-apple-darwin` 运行 Clippy 与
+`cargo test --no-run`。即使该 job
+位于 Apple 托管 runner，也没有执行本协议的 full case matrix、采集环境归档或审核
+unsupported，因此不能作为实机验收记录。
