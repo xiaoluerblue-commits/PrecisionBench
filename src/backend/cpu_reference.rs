@@ -41,9 +41,10 @@ impl GemmBackend for CpuReference {
         }
     }
 
-    fn run(&mut self) {
+    fn run(&mut self) -> Result<()> {
         self.multiply();
         std::hint::black_box(self.data.output());
+        Ok(())
     }
 
     fn validate(&self) -> Result<Validation> {

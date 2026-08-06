@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::{
     benchmark::statistics::Statistics,
-    cli::{BandwidthArgs, BandwidthOperation},
+    cli::{BandwidthArgs, BandwidthBackendKind, BandwidthOperation},
     error::{Error, Result},
     hardware::HardwareInfo,
     report::ReportMetadata,
@@ -21,6 +21,8 @@ struct BandwidthReport {
     backend: BandwidthBackend,
     statistics: Statistics,
     samples_ms: Vec<f64>,
+    device_statistics: Option<Statistics>,
+    device_samples_ms: Vec<f64>,
     sample_gb_per_second: Vec<f64>,
 }
 
@@ -52,6 +54,17 @@ struct BandwidthBackend {
     traffic_scope: &'static str,
 }
 
+trait StreamingBackend {
+    fn execute(&mut self, operation: BandwidthOperation) -> Result<()>;
+    fn device_time_ms(&self) -> Option<f64> {
+        None
+    }
+    fn validate(&self) -> Result<()> {
+        Ok(())
+    }
+    fn descriptor(&self) -> BandwidthBackend;
+}
+
 struct StreamingCpu {
     source: Vec<u64>,
     destination: Vec<u64>,
@@ -70,7 +83,7 @@ impl StreamingCpu {
         }
     }
 
-    fn execute(&mut self, operation: BandwidthOperation) {
+    fn execute_inner(&mut self, operation: BandwidthOperation) {
         match operation {
             BandwidthOperation::Read => {
                 let checksum = self
@@ -92,29 +105,95 @@ impl StreamingCpu {
     }
 }
 
+impl StreamingBackend for StreamingCpu {
+    fn execute(&mut self, operation: BandwidthOperation) -> Result<()> {
+        self.execute_inner(operation);
+        Ok(())
+    }
+
+    fn descriptor(&self) -> BandwidthBackend {
+        BandwidthBackend {
+            name: "cpu-streaming-reference",
+            device: "CPU/host-memory",
+            execution_mode: "synchronous-streaming-loop",
+            timing_scope: "synchronized-wall",
+            traffic_scope: "explicit algorithmic bytes; not hardware-counter DRAM traffic",
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct StreamingMetal {
+    copy: crate::backend::metal_bandwidth::MetalCopy,
+    last_device_ms: Option<f64>,
+}
+
+#[cfg(target_os = "macos")]
+impl StreamingBackend for StreamingMetal {
+    fn execute(&mut self, operation: BandwidthOperation) -> Result<()> {
+        if operation != BandwidthOperation::Copy {
+            return Err(Error::UnsupportedBandwidthBackend {
+                backend: BandwidthBackendKind::Metal,
+                reason: "the Metal backend currently implements only copy",
+            });
+        }
+        self.last_device_ms = self.copy.execute()?;
+        Ok(())
+    }
+
+    fn device_time_ms(&self) -> Option<f64> {
+        self.last_device_ms
+    }
+
+    fn validate(&self) -> Result<()> {
+        self.copy.validate()
+    }
+
+    fn descriptor(&self) -> BandwidthBackend {
+        BandwidthBackend {
+            name: "metal-blit-copy",
+            device: "GPU/Metal-unified-memory",
+            execution_mode: "synchronized-blit-copy",
+            timing_scope: "synchronized wall; command-buffer device time separately",
+            traffic_scope: "explicit source-read plus destination-write bytes; not counter DRAM traffic",
+        }
+    }
+}
+
 pub fn run(args: BandwidthArgs) -> Result<()> {
     validate_plan(args.min_runs, args.max_runs)?;
     let elements = args.bytes.checked_add(7).ok_or(Error::DimensionOverflow)? / 8;
     let allocated_bytes = elements.checked_mul(8).ok_or(Error::DimensionOverflow)?;
     let measured_bytes = measured_bytes(args.operation, allocated_bytes)?;
-    let mut kernel = StreamingCpu::new(elements, args.seed);
+    let mut kernel = create_backend(args.backend, args.operation, elements, args.seed)?;
 
     for _ in 0..args.warmup {
-        kernel.execute(args.operation);
+        kernel.execute(args.operation)?;
     }
 
     let mut samples_ms = Vec::with_capacity(args.min_runs.min(args.max_runs));
     let mut accumulated_seconds = 0.0;
+    let mut device_samples_ms = Vec::new();
+    let mut device_timing_complete = true;
     while samples_ms.len() < args.min_runs || accumulated_seconds < args.min_duration {
         if samples_ms.len() == args.max_runs {
             break;
         }
         let started = Instant::now();
-        kernel.execute(args.operation);
+        kernel.execute(args.operation)?;
         let elapsed = started.elapsed().as_secs_f64();
         accumulated_seconds += elapsed;
         samples_ms.push(elapsed * 1_000.0);
+        match kernel.device_time_ms() {
+            Some(device_ms) if device_timing_complete => device_samples_ms.push(device_ms),
+            None => {
+                device_timing_complete = false;
+                device_samples_ms.clear();
+            }
+            Some(_) => {}
+        }
     }
+    kernel.validate()?;
     let stop_reason = if accumulated_seconds >= args.min_duration {
         "minimum-runs-and-duration-satisfied"
     } else {
@@ -145,15 +224,11 @@ pub fn run(args: BandwidthArgs) -> Result<()> {
             seed: args.seed,
             median_gb_per_second: throughput(measured_bytes, statistics.median_ms),
         },
-        backend: BandwidthBackend {
-            name: "cpu-streaming-reference",
-            device: "CPU/host-memory",
-            execution_mode: "synchronous-streaming-loop",
-            timing_scope: "synchronized-wall",
-            traffic_scope: "explicit algorithmic bytes; not hardware-counter DRAM traffic",
-        },
+        backend: kernel.descriptor(),
         statistics,
         samples_ms,
+        device_statistics: Statistics::from_milliseconds(&device_samples_ms).ok(),
+        device_samples_ms,
         sample_gb_per_second,
     };
 
@@ -183,6 +258,12 @@ impl BandwidthReport {
             self.workload.allocated_working_set_bytes,
             self.workload.measured_bytes_per_run
         );
+        if let Some(device) = &self.device_statistics {
+            println!(
+                "Device command median: {:.3} ms (not wall time)",
+                device.median_ms
+            );
+        }
         println!(
             "Median: {:.3} ms | {:.3} GB/s (explicit counted traffic)",
             self.statistics.median_ms, self.workload.median_gb_per_second
@@ -217,6 +298,7 @@ impl BandwidthReport {
             "operation",
             "measured_bytes_per_run",
             "timing_scope",
+            "device_latency_ms",
         ])?;
         for (index, (latency, throughput)) in self
             .samples_ms
@@ -231,6 +313,10 @@ impl BandwidthReport {
                 format!("{:?}", self.workload.operation).to_lowercase(),
                 self.workload.measured_bytes_per_run.to_string(),
                 self.backend.timing_scope.to_owned(),
+                self.device_samples_ms
+                    .get(index)
+                    .map(|value| format!("{value:.9}"))
+                    .unwrap_or_default(),
             ])?;
         }
         writer.flush()?;
@@ -271,6 +357,71 @@ impl BandwidthReport {
         root.present().map_err(plot_error)?;
         Ok(())
     }
+}
+
+fn create_backend(
+    requested: BandwidthBackendKind,
+    operation: BandwidthOperation,
+    elements: usize,
+    seed: u64,
+) -> Result<Box<dyn StreamingBackend>> {
+    match requested {
+        BandwidthBackendKind::CpuReference => Ok(Box::new(StreamingCpu::new(elements, seed))),
+        BandwidthBackendKind::Auto => create_auto_backend(operation, elements, seed),
+        BandwidthBackendKind::Metal => create_metal_backend(operation, elements, seed),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn create_auto_backend(
+    operation: BandwidthOperation,
+    elements: usize,
+    seed: u64,
+) -> Result<Box<dyn StreamingBackend>> {
+    if operation == BandwidthOperation::Copy {
+        create_metal_backend(operation, elements, seed)
+    } else {
+        Ok(Box::new(StreamingCpu::new(elements, seed)))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_auto_backend(
+    _operation: BandwidthOperation,
+    elements: usize,
+    seed: u64,
+) -> Result<Box<dyn StreamingBackend>> {
+    Ok(Box::new(StreamingCpu::new(elements, seed)))
+}
+
+#[cfg(target_os = "macos")]
+fn create_metal_backend(
+    operation: BandwidthOperation,
+    elements: usize,
+    seed: u64,
+) -> Result<Box<dyn StreamingBackend>> {
+    if operation != BandwidthOperation::Copy {
+        return Err(Error::UnsupportedBandwidthBackend {
+            backend: BandwidthBackendKind::Metal,
+            reason: "the Metal backend currently implements only copy",
+        });
+    }
+    Ok(Box::new(StreamingMetal {
+        copy: crate::backend::metal_bandwidth::MetalCopy::new(elements, seed)?,
+        last_device_ms: None,
+    }))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn create_metal_backend(
+    _operation: BandwidthOperation,
+    _elements: usize,
+    _seed: u64,
+) -> Result<Box<dyn StreamingBackend>> {
+    Err(Error::UnsupportedBandwidthBackend {
+        backend: BandwidthBackendKind::Metal,
+        reason: "Metal is only available on macOS",
+    })
 }
 
 fn validate_plan(min_runs: usize, max_runs: usize) -> Result<()> {

@@ -2,7 +2,7 @@
 
 PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
 
-项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32 GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；MPS 和低比特 fused kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
+项目当前提供 CPU reference、Accelerate SGEMM，以及可审计的自定义 Metal FP32 和 FP16 GEMM。Metal kernel 是研究基线，不是 MPS，也不代表 Apple GPU 峰值；MPS 和低比特 fused kernel 将按 [路线图](docs/ROADMAP.md) 分阶段加入。
 
 ## 快速开始
 
@@ -29,6 +29,7 @@ cargo run --release -- gemm \
 
 ```bash
 cargo run --release -- bandwidth \
+  --backend cpu-reference \
   --operation copy --bytes 268435456 \
   --min-runs 20 --min-duration 2 --max-runs 1000 --warmup 3 \
   --export-json bandwidth.json --export-csv bandwidth.csv \
@@ -39,14 +40,25 @@ cargo run --release -- bandwidth \
 
 macOS 上 `auto` 当前选择 Accelerate SGEMM；其他系统选择 `cpu-reference`。也可以用 `--backend accelerate` 或 `--backend cpu-reference` 显式指定。Accelerate 是 Apple 系统优化库路径，但结果不会被描述成直接 AMX 测量。请使用 release 构建；debug 构建的数字没有比较价值。
 
-macOS 可显式运行自定义 Metal FP32 kernel：
+macOS 可显式运行自定义 Metal FP32，或 FP16 storage/multiply + FP32 accumulator kernel：
 
 ```bash
 cargo run --release -- gemm --backend metal --m 257 --n 259 --k 255 \
   --min-runs 20 --min-duration 1 --max-runs 1000
+cargo run --release -- gemm --backend metal-fp16 --m 257 --n 259 --k 255 \
+  --min-runs 20 --min-duration 1 --max-runs 1000
 ```
 
-wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal 提供有效 command-buffer 时间戳时，报告另存 device/kernel latency。shader 使用运行时编译，pipeline 创建位于正式计时之外。FP16 暂未开放，避免在未完成累加类型和误差验收前把它误报为受支持。
+wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal 提供有效 command-buffer 时间戳时，报告另存 device/kernel latency。shader 使用运行时编译，pipeline 创建位于正式计时之外。FP16 backend 明确把每个乘积舍入到 FP16、再以 FP32 累加，不能与其他 accumulator 路径混排。
+
+Metal streaming 当前只可靠开放 blit copy：
+
+```bash
+cargo run --release -- bandwidth --backend metal --operation copy \
+  --bytes 268435456 --min-runs 20 --min-duration 2
+```
+
+它按每字节一次源读取加一次目标写入计数，同时保存 synchronized wall 和可用的 command-buffer device 时间。这是 explicit counted traffic，不是 memory-controller counter 或精确 DRAM 流量。Metal read/write 尚未实现，显式请求会返回 unsupported。
 
 ## 输出语义
 
@@ -70,11 +82,11 @@ wall latency 覆盖 command encoding、提交和 `waitUntilCompleted`；Metal �
 | JSON/CSV 导出与 bandwidth PNG 派生图 | 已实现 |
 | Accelerate FP32 SGEMM | 已实现（需在 macOS 验证） |
 | 自定义 Metal FP32（运行时 shader） | 已实现（需在 macOS 实机验证） |
-| MPS、Metal FP16 | 规划中 |
-| FP16/BF16/INT8 | 规划中 |
+| 自定义 Metal FP16/FP32 accumulator | 已实现（需在 macOS 实机验证） |
+| MPS、BF16/INT8 | 规划中 |
 | W4A16、GGUF IQ、MXFP4-like | 研究阶段 |
 | CPU streaming read/write/copy reference | 已实现 |
-| Metal streaming bandwidth | 规划中（依赖 Metal runtime） |
+| Metal streaming copy | 已实现（需在 macOS 实机验证；read/write 规划中） |
 
 ## 可复现性
 

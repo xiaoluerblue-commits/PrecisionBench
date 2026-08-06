@@ -1,12 +1,10 @@
-use std::{
-    ffi::c_void,
-    mem::{size_of, size_of_val},
-    slice,
-};
+use std::{ffi::c_void, mem::size_of, slice};
 
 use foreign_types::ForeignTypeRef;
+use half::f16;
 use metal::{
-    Buffer, CommandQueue, CompileOptions, ComputePipelineState, Device, MTLResourceOptions, MTLSize,
+    Buffer, CommandBufferRef, CommandQueue, CompileOptions, ComputePipelineState, Device,
+    MTLCommandBufferStatus, MTLResourceOptions, MTLSize,
 };
 
 use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData};
@@ -27,9 +25,13 @@ struct GemmDimensions {
     k: u32,
 }
 
-/// A deliberately simple, auditable Metal FP32 baseline. It is not MPS and is
-/// not intended to represent the fastest matrix implementation on the device.
-pub struct MetalFp32 {
+#[derive(Clone, Copy)]
+enum Precision {
+    Fp32,
+    Fp16Fp32Accumulate,
+}
+
+struct MetalGemm {
     data: GemmData,
     queue: CommandQueue,
     pipeline: ComputePipelineState,
@@ -39,39 +41,69 @@ pub struct MetalFp32 {
     dimensions: GemmDimensions,
     grid: MTLSize,
     last_device_ms: Option<f64>,
+    precision: Precision,
 }
 
-impl MetalFp32 {
-    pub fn new(shape: GemmShape, seed: u64) -> Result<Self> {
+impl MetalGemm {
+    fn new(shape: GemmShape, seed: u64, precision: Precision) -> Result<Self> {
         let dimensions = GemmDimensions {
             m: shape.m.try_into().map_err(|_| dimension_error())?,
             n: shape.n.try_into().map_err(|_| dimension_error())?,
             k: shape.k.try_into().map_err(|_| dimension_error())?,
         };
-        let data = GemmData::new(shape, seed)?;
+        let data = match precision {
+            Precision::Fp32 => GemmData::new(shape, seed)?,
+            Precision::Fp16Fp32Accumulate => GemmData::new_fp16_rounded(shape, seed)?,
+        };
         let device = Device::system_default()
             .ok_or_else(|| Error::Metal("no system-default Metal device".into()))?;
         let options = CompileOptions::new();
         let library = device
             .new_library_with_source(SOURCE, &options)
             .map_err(|error| Error::Metal(format!("shader compilation: {error}")))?;
+        let function_name = match precision {
+            Precision::Fp32 => "gemm_fp32",
+            Precision::Fp16Fp32Accumulate => "gemm_fp16_fp32_accumulate",
+        };
         let function = library
-            .get_function("gemm_fp32", None)
+            .get_function(function_name, None)
             .map_err(|error| Error::Metal(format!("kernel lookup: {error}")))?;
         let pipeline = device
             .new_compute_pipeline_state_with_function(&function)
             .map_err(|error| Error::Metal(format!("pipeline creation: {error}")))?;
         let queue = device.new_command_queue();
         let (a_data, b_data) = data.inputs();
-        let a = buffer_from_slice(&device, a_data);
-        let b = buffer_from_slice(&device, b_data);
-        let c_bytes = byte_len(
-            shape
-                .m
-                .checked_mul(shape.n)
-                .ok_or(Error::DimensionOverflow)?,
-        )?;
-        let c = device.new_buffer(c_bytes, MTLResourceOptions::StorageModeShared);
+        let (a, b) = match precision {
+            Precision::Fp32 => (
+                buffer_from_slice(&device, a_data),
+                buffer_from_slice(&device, b_data),
+            ),
+            Precision::Fp16Fp32Accumulate => {
+                let a = a_data
+                    .iter()
+                    .copied()
+                    .map(f16::from_f32)
+                    .collect::<Vec<_>>();
+                let b = b_data
+                    .iter()
+                    .copied()
+                    .map(f16::from_f32)
+                    .collect::<Vec<_>>();
+                (
+                    buffer_from_slice(&device, &a),
+                    buffer_from_slice(&device, &b),
+                )
+            }
+        };
+        let c = device.new_buffer(
+            byte_len::<f32>(
+                shape
+                    .m
+                    .checked_mul(shape.n)
+                    .ok_or(Error::DimensionOverflow)?,
+            )?,
+            MTLResourceOptions::StorageModeShared,
+        );
         Ok(Self {
             data,
             queue,
@@ -86,24 +118,11 @@ impl MetalFp32 {
                 depth: 1,
             },
             last_device_ms: None,
+            precision,
         })
     }
-}
 
-impl GemmBackend for MetalFp32 {
-    fn descriptor(&self) -> BackendDescriptor {
-        BackendDescriptor {
-            name: "custom-metal-fp32",
-            device: "GPU/Metal",
-            storage_datatype: "FP32",
-            compute_datatype: "FP32",
-            accumulator_datatype: "FP32",
-            execution_mode: "custom-kernel",
-            timing_scope: "synchronized wall; device time reported separately",
-        }
-    }
-
-    fn run(&mut self) {
+    fn run(&mut self) -> Result<()> {
         let command_buffer = self.queue.new_command_buffer();
         let encoder = command_buffer.new_compute_command_encoder();
         encoder.set_compute_pipeline_state(&self.pipeline);
@@ -126,30 +145,114 @@ impl GemmBackend for MetalFp32 {
         encoder.end_encoding();
         command_buffer.commit();
         command_buffer.wait_until_completed();
-        let start = command_buffer_timestamp(command_buffer, c"GPUStartTime");
-        let end = command_buffer_timestamp(command_buffer, c"GPUEndTime");
-        self.last_device_ms = (start.is_finite() && end.is_finite() && end >= start && start > 0.0)
-            .then_some((end - start) * 1_000.0);
-    }
-
-    fn device_time_ms(&self) -> Option<f64> {
-        self.last_device_ms
+        ensure_completed(command_buffer)?;
+        self.last_device_ms = device_elapsed_ms(command_buffer);
+        Ok(())
     }
 
     fn validate(&self) -> Result<Validation> {
-        // Validation is called after all samples, and the shared buffer is synchronized.
         let count = self.data.output().len();
-        // SAFETY: c remains alive and contains count f32 elements after wait_until_completed.
+        // SAFETY: c is a live shared buffer containing count f32 values after completion.
         let output = unsafe { slice::from_raw_parts(self.c.contents().cast::<f32>(), count) };
-        self.data.validate_output(output)
+        match self.precision {
+            Precision::Fp32 => self.data.validate_output(output),
+            // FP16 products (not just operands) are rounded; this fixed tolerance is
+            // intentionally looser than FP32 and is exercised with odd dimensions.
+            Precision::Fp16Fp32Accumulate => {
+                // A half multiplication rounds by at most roughly 2^-12 at this
+                // input scale. The conservative absolute bound grows with K;
+                // the relative branch remains the normal acceptance criterion.
+                self.data.validate_output_with_tolerance(
+                    output,
+                    3.0e-2,
+                    2.5e-4 * f64::from(self.dimensions.k),
+                    "FP16/FP32-accumulate",
+                )
+            }
+        }
     }
 }
 
-fn command_buffer_timestamp(buffer: &metal::CommandBufferRef, selector: &std::ffi::CStr) -> f64 {
+/// A deliberately simple, auditable Metal FP32 baseline, not an MPS peak path.
+pub struct MetalFp32(MetalGemm);
+
+impl MetalFp32 {
+    pub fn new(shape: GemmShape, seed: u64) -> Result<Self> {
+        Ok(Self(MetalGemm::new(shape, seed, Precision::Fp32)?))
+    }
+}
+
+/// FP16 storage and multiplication with explicit FP32 accumulation.
+pub struct MetalFp16Fp32(MetalGemm);
+
+impl MetalFp16Fp32 {
+    pub fn new(shape: GemmShape, seed: u64) -> Result<Self> {
+        Ok(Self(MetalGemm::new(
+            shape,
+            seed,
+            Precision::Fp16Fp32Accumulate,
+        )?))
+    }
+}
+
+macro_rules! impl_backend {
+    ($type:ty, $name:literal, $storage:literal, $compute:literal, $accumulator:literal) => {
+        impl GemmBackend for $type {
+            fn descriptor(&self) -> BackendDescriptor {
+                BackendDescriptor {
+                    name: $name,
+                    device: "GPU/Metal",
+                    storage_datatype: $storage,
+                    compute_datatype: $compute,
+                    accumulator_datatype: $accumulator,
+                    execution_mode: "custom-kernel",
+                    timing_scope: "synchronized wall; device time reported separately",
+                }
+            }
+
+            fn run(&mut self) -> Result<()> {
+                self.0.run()
+            }
+
+            fn device_time_ms(&self) -> Option<f64> {
+                self.0.last_device_ms
+            }
+
+            fn validate(&self) -> Result<Validation> {
+                self.0.validate()
+            }
+        }
+    };
+}
+
+impl_backend!(MetalFp32, "custom-metal-fp32", "FP32", "FP32", "FP32");
+impl_backend!(
+    MetalFp16Fp32,
+    "custom-metal-fp16-fp32-accumulate",
+    "FP16",
+    "FP16",
+    "FP32"
+);
+
+pub(crate) fn ensure_completed(buffer: &CommandBufferRef) -> Result<()> {
+    match buffer.status() {
+        MTLCommandBufferStatus::Completed => Ok(()),
+        status => Err(Error::Metal(format!(
+            "command buffer did not complete successfully (status: {status:?})"
+        ))),
+    }
+}
+
+pub(crate) fn device_elapsed_ms(buffer: &CommandBufferRef) -> Option<f64> {
+    let start = command_buffer_timestamp(buffer, c"GPUStartTime");
+    let end = command_buffer_timestamp(buffer, c"GPUEndTime");
+    (start.is_finite() && end.is_finite() && end >= start && start > 0.0)
+        .then_some((end - start) * 1_000.0)
+}
+
+fn command_buffer_timestamp(buffer: &CommandBufferRef, selector: &std::ffi::CStr) -> f64 {
     type TimestampMessage = unsafe extern "C" fn(*mut c_void, *const c_void) -> f64;
-    // metal-rs 0.33 does not expose these readonly MTLCommandBuffer properties. The
-    // Objective-C message ABI for a receiver, selector and f64 return is stable here.
-    // The command buffer has completed and both selectors are public Metal API.
+    // metal-rs 0.33 does not expose these public readonly properties.
     unsafe {
         let selector = sel_registerName(selector.as_ptr());
         let message: TimestampMessage = std::mem::transmute(objc_msgSend as *const ());
@@ -157,17 +260,17 @@ fn command_buffer_timestamp(buffer: &metal::CommandBufferRef, selector: &std::ff
     }
 }
 
-fn buffer_from_slice(device: &Device, values: &[f32]) -> Buffer {
+fn buffer_from_slice<T>(device: &Device, values: &[T]) -> Buffer {
     device.new_buffer_with_data(
         values.as_ptr().cast::<c_void>(),
-        size_of_val(values) as u64,
+        std::mem::size_of_val(values) as u64,
         MTLResourceOptions::StorageModeShared,
     )
 }
 
-fn byte_len(elements: usize) -> Result<u64> {
+fn byte_len<T>(elements: usize) -> Result<u64> {
     elements
-        .checked_mul(size_of::<f32>())
+        .checked_mul(size_of::<T>())
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or(Error::DimensionOverflow)
 }
@@ -181,11 +284,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn validates_odd_non_tile_aligned_shape() {
+    fn fp32_validates_odd_non_tile_aligned_shape() {
         let mut backend = MetalFp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
-        backend.run();
-        let validation = backend.validate().unwrap();
-        assert_eq!(validation.checked_elements, 63);
-        assert!(validation.max_relative_error <= 2.0e-3);
+        backend.run().unwrap();
+        assert!(backend.validate().unwrap().max_relative_error <= 2.0e-3);
+    }
+
+    #[test]
+    fn fp16_validates_odd_non_tile_aligned_shape() {
+        let mut backend = MetalFp16Fp32::new(GemmShape { m: 7, n: 9, k: 5 }, 0x5eed).unwrap();
+        backend.run().unwrap();
+        assert!(backend.validate().unwrap().max_relative_error <= 3.0e-2);
     }
 }

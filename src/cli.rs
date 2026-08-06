@@ -21,6 +21,9 @@ pub enum Command {
 
 #[derive(Clone, Debug, Args)]
 pub struct BandwidthArgs {
+    /// Execution implementation. `auto` selects Metal on macOS and CPU elsewhere.
+    #[arg(long, value_enum, default_value_t = BandwidthBackendKind::Auto)]
+    pub backend: BandwidthBackendKind,
     /// Streaming access pattern and the bytes counted for each iteration.
     #[arg(long, value_enum, default_value_t = BandwidthOperation::Copy)]
     pub operation: BandwidthOperation,
@@ -54,6 +57,15 @@ pub enum BandwidthOperation {
     Write,
     /// Copy source to destination; counted traffic is source read plus destination write.
     Copy,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BandwidthBackendKind {
+    Auto,
+    CpuReference,
+    /// Metal blit copy (macOS only; currently supports `--operation copy`).
+    Metal,
 }
 
 #[derive(Clone, Debug, Args)]
@@ -99,6 +111,8 @@ pub enum BackendKind {
     Accelerate,
     /// Auditable custom Metal FP32 compute kernel (macOS only).
     Metal,
+    /// Auditable custom Metal GEMM with FP16 operands and FP32 accumulation.
+    MetalFp16,
 }
 
 fn positive_usize(value: &str) -> std::result::Result<usize, String> {
