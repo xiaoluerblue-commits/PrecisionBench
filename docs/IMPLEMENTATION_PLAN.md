@@ -32,7 +32,8 @@ measurement/report core
 
 - `workload.kind`：`gemm`、`bandwidth`、`decode` 或 `decode-gemm`；
 - `backend.requested/resolved`：用户请求与实际实现分开；
-- `execution`: device、library/kernel、storage/activation/compute/accumulator；
+- `execution`: device、library/kernel，以及互相独立的 structural
+  storage/activation/compute/accumulator 字段；activation bits 不能替代 activation datatype；
 - `timing`: scope、raw samples、warmup、停止条件与停止原因；
 - `validation`: 状态、oracle、容差及误差；
 - `metrics`: 使用通用数值字段并同时携带单位和语义，例如

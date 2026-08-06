@@ -117,6 +117,7 @@ impl GemmBackend for MetalIq2Xxs {
             name: "custom-metal-ggml-iq2-xxs-fused",
             device: "GPU/Metal",
             storage_datatype: "pinned GGML IQ2_XXS, complete 66-byte/256-value blocks (2.0625 encoded bits/value)",
+            activation_datatype: "FP16",
             compute_datatype: "software codebook/sign/scale decode; FP16 activation converted to FP32 multiply",
             accumulator_datatype: "FP32",
             execution_mode: "fused decode-compute (not native IQ2/2-bit arithmetic)",

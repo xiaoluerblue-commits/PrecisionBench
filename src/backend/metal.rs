@@ -277,7 +277,7 @@ impl MetalBf16Fp32 {
 }
 
 macro_rules! impl_backend {
-    ($type:ty, $name:literal, $storage:literal, $compute:literal, $accumulator:literal) => {
+    ($type:ty, $name:literal, $storage:literal, $activation:literal, $compute:literal, $accumulator:literal) => {
         impl GemmBackend for $type {
             fn descriptor(&self) -> BackendDescriptor {
                 BackendDescriptor {
@@ -285,6 +285,7 @@ macro_rules! impl_backend {
                     name: $name,
                     device: "GPU/Metal",
                     storage_datatype: $storage,
+                    activation_datatype: $activation,
                     compute_datatype: $compute,
                     accumulator_datatype: $accumulator,
                     execution_mode: "custom-kernel",
@@ -309,10 +310,18 @@ macro_rules! impl_backend {
     };
 }
 
-impl_backend!(MetalFp32, "custom-metal-fp32", "FP32", "FP32", "FP32");
+impl_backend!(
+    MetalFp32,
+    "custom-metal-fp32",
+    "FP32",
+    "FP32",
+    "FP32",
+    "FP32"
+);
 impl_backend!(
     MetalFp16Fp32,
     "custom-metal-fp16-fp32-accumulate",
+    "FP16",
     "FP16",
     "FP16",
     "FP32"
@@ -324,6 +333,7 @@ impl GemmBackend for MetalBf16Fp32 {
             name: "custom-metal-bf16-storage-fp32-compute",
             device: "GPU/Metal",
             storage_datatype: "BF16",
+            activation_datatype: "BF16",
             compute_datatype: "FP32 (explicit conversion from BF16)",
             accumulator_datatype: "FP32",
             execution_mode: "emulated/conversion-path custom-kernel; not native BF16 arithmetic",

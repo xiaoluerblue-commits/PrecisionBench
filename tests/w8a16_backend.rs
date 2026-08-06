@@ -44,7 +44,7 @@ fn odd_partial_group_gemm_exports_explicit_software_semantics() {
     );
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(json).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 5);
+    assert_eq!(report["metadata"]["schema_version"], 6);
     assert_eq!(report["workload"]["kind"], "decode-gemm");
     assert_eq!(
         report["workload"]["operation_rate_unit"],
@@ -63,12 +63,7 @@ fn odd_partial_group_gemm_exports_explicit_software_semantics() {
             .unwrap()
             .contains("signed INT8")
     );
-    assert!(
-        report["backend"]["storage_datatype"]
-            .as_str()
-            .unwrap()
-            .contains("FP16 activations")
-    );
+    assert_eq!(report["backend"]["activation_datatype"], "FP16");
     assert!(
         report["backend"]["compute_datatype"]
             .as_str()

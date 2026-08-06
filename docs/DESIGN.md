@@ -187,7 +187,7 @@ FP32、FP16 storage/product 和 BF16-storage/FP32-compute 分别使用其已声�
 比较键按首次和末次吞吐给出相对变化；超过 10% 只标记为潜在漂移信号，不能解释为
 温度测量。没有稳定公开 API 时温度必须记录为 `unknown`。
 
-比较兼容键严格由 workload、timing scope、backend、storage、compute、accumulator、
+比较兼容键严格由 workload、timing scope、backend、storage、activation、compute、accumulator、
 operation semantics/unit 和完整 quantization identity（含格式版本、group size、scale
 layout、zero point 等）组成。任一字段不同都禁止直接排名；unsupported 是结构化 suite
 结果且不终止后续项。
@@ -203,7 +203,7 @@ GEMM PNG 可选择 synchronized wall/device latency（`ms`），或由每个原�
 图例及运行序号语义，且绘图不得依赖宿主机字体安装。量化路径标为
 `equivalent GFLOP/s`，INT32 路径标为 `G integer op/s`。
 
-`compare` 只读取当前明确支持的 schema-v5 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
+`compare` 只读取当前明确支持的 schema-v6 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
 samples 和有效 validation；device samples 如参与比较，必须两侧存在并与 wall
 一一对应。只有扩展后的 `ComparisonKey` 完全一致时才输出由原始
 样本重新派生的延迟和 operation-rate 差值。bandwidth、decode、未知 schema 或语义

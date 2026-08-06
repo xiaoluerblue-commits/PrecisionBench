@@ -112,6 +112,7 @@ impl GemmBackend for MetalW4A16 {
             name: "custom-metal-w4a16-fused",
             device: "GPU/Metal",
             storage_datatype: "packed signed INT4, per-column K-group FP32 scale",
+            activation_datatype: "FP16",
             compute_datatype: "software INT4 decode to FP32 multiply with FP16 activation",
             accumulator_datatype: "FP32",
             execution_mode: "fused decode-compute (not native INT4)",

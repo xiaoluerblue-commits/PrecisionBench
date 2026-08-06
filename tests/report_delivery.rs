@@ -108,6 +108,7 @@ fn compare_accepts_compatible_gemm_and_emits_json_deltas() {
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(value["schema_version"], 1);
     assert_eq!(value["comparison_key"]["workload"], "dense-gemm");
+    assert_eq!(value["comparison_key"]["activation_datatype"], "FP32");
     assert!(value["wall"]["latency_delta_percent"].is_number());
     assert!(value["wall"]["operation_rate_delta_percent"].is_number());
 }
@@ -160,7 +161,7 @@ fn compare_rejects_incompatible_inputs() {
         (
             "schema",
             "/metadata/schema_version",
-            serde_json::json!(4),
+            serde_json::json!(5),
             "unsupported report schema",
         ),
         (
@@ -178,6 +179,12 @@ fn compare_rejects_incompatible_inputs() {
         (
             "key",
             "/backend/compute_datatype",
+            serde_json::json!("FP16"),
+            "incompatible results",
+        ),
+        (
+            "activation",
+            "/backend/activation_datatype",
             serde_json::json!("FP16"),
             "incompatible results",
         ),

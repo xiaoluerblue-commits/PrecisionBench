@@ -169,37 +169,35 @@ the explicitly optional MLX path remains unavailable.
   invalid validation inputs.
 - Hardware discovery prefers unknown over guessed GPU cores/bandwidth, and BF16
   capability is evidence-layered.
+- Activation datatype is a first-class backend/report/comparison-key field for
+  every GEMM path; schema validation and compatibility checks require it independently
+  of compute prose and quantization activation bits.
 
 ### Incomplete or contradictory against DESIGN
 
 1. **No repository real-device evidence.** The validation protocol exists, but
    neither required hardware-class full manifest is present or linked from a
    release record. No Apple phase passes the platform gate.
-2. **Activation datatype is not a first-class GEMM report field.** DESIGN lists
-   storage, activation, compute and accumulator separately. `BackendDescriptor`
-   has storage/compute/accumulator but no independent activation datatype;
-   quantized descriptors only provide `activation_bits`. Some prose embeds FP16
-   activation inside `compute_datatype`, which is not structurally equivalent.
-3. **Special floating-value Apple execution evidence is incomplete.** DESIGN now
+2. **Special floating-value Apple execution evidence is incomplete.** DESIGN now
    defines NaN, signed-zero, infinity and finite comparison policy; reusable
    validation, CPU FP32, FP16/BF16 conversion, and custom Metal odd-shape tests
    exist. CPU tests are locally verified, while Metal tests are only Apple
    compile-checked and have no real-device execution archive. Special values are
    deliberately excluded from performance samples.
-4. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
+3. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
    provides descriptor/run/device-time/validation, but capability query and
    prepare/synchronize are not independent trait operations. Current constructors
    and synchronized `run` are functional, yet the stated unified lifecycle is
    not literally implemented.
-5. **Accelerate execution context metadata is absent.** Thread settings and QoS
+4. **Accelerate execution context metadata is absent.** Thread settings and QoS
    requested by DESIGN section 4.2 are not serialized.
-6. **Power state is not in benchmark reports.** The macOS validation archive
+5. **Power state is not in benchmark reports.** The macOS validation archive
    probes `pmset`, but ordinary report `HardwareInfo` does not record plugged-in
    or Low Power Mode state (Metal's `is_low_power` describes device character,
    not current system power mode).
-7. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
+6. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
    transfer/readback-inclusive GPU measurement remains undefined.
-8. **Default ranking is not a completed product surface.** Compatibility and
+7. **Default ranking is not a completed product surface.** Compatibility and
    compare protections exist, but the project does not yet publish a default
    cross-format ranking—which is appropriate while Apple platform gates remain
    open.
@@ -212,14 +210,12 @@ the explicitly optional MLX path remains unavailable.
 2. Investigate every real-device failure before updating phase labels; confirm
    Metal runtime shader compilation, numerical validation, complete device-time
    vectors and 4096 smoke allocation/execution.
-3. Add a structural activation datatype to report compatibility semantics and
-   version the schema/migration deliberately.
-4. Execute and archive the standard-float zero/extreme/special-value Metal tests
+3. Execute and archive the standard-float zero/extreme/special-value Metal tests
    on both required Apple hardware classes; keep them outside performance samples.
-5. Record Accelerate thread/QoS and benchmark power state, or explicitly revise
+4. Record Accelerate thread/QoS and benchmark power state, or explicitly revise
    the corresponding DESIGN requirements through a separate design decision.
-6. Specify GPU end-to-end upload/readback timing before implementation.
-7. Keep MPS FP16, native BF16, MLX and unpinned IQ variants unsupported until
+5. Specify GPU end-to-end upload/readback timing before implementation.
+6. Keep MPS FP16, native BF16, MLX and unpinned IQ variants unsupported until
    their API/ABI/arithmetic evidence gates are independently satisfied.
 
 Until these items are closed, PrecisionBench is a substantial locally verified
