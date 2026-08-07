@@ -1,5 +1,11 @@
 # PrecisionBench
 
+[GitHub Pages](https://kingfs.github.io/PrecisionBench/) 提供默认中文、可切换英文的项目使用
+说明和已提交设备 benchmark 浏览页。页面数据只来自仓库 `results/` 下经过
+`prepare-public-results` 检查且明确带有 publication consent 的 assessment bundle。
+每次推送与 `Cargo.toml` 版本一致的 `v*` tag 时，release workflow 会重新构建并部署站点，
+不会把手工维护的摘要当作数据源。
+
 PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基准工具。项目的目标不是生成一张缺少上下文的 “TOPS 排行榜”，而是回答更严格的问题：数据以什么格式存储、硬件实际执行了什么运算、解码和同步是否计入时间，以及结果是否正确。
 
 项目当前提供可移植 CPU reference、CPU W8A16、Accelerate SGEMM、MPS FP32，以及
