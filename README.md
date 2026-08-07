@@ -33,6 +33,9 @@ python3 scripts/validate_macos.py --profile full
 [实机验收协议](docs/MACOS_VALIDATION.md)。
 full profile 还会运行并归档标准浮点 Metal 的计时外 odd-shape NaN/Inf/零值/极值测试；
 这组严格正确性门禁失败时直接使整份归档失败。
+当前 manifest protocol v2 的 full profile 固定为 32 个 case，并强制普通报告使用
+schema v7、保存非空原始 wall samples 与 best-effort execution context。仓库尚无两类
+机器的 successful full 归档，因此这些 Apple 路径仍是 compile-only/unverified。
 
 最小的跨平台 end-to-end 场景与 kernel-only GEMM 分开运行：
 
@@ -47,6 +50,20 @@ GEMM 和输出消费；deallocation 与计时后的 FP64 抽样 validation 不�
 路径不存在 host-to-device transfer，报告会显式标记为 not applicable。该命令输出的
 是完整范围的 effective operation rate，不是 kernel throughput，也不会与 `gemm`
 结果混排或被 `compare` 当成 kernel GEMM。
+
+macOS 还提供独立的 Metal FP32 end-to-end 场景：
+
+```bash
+cargo run --release -- end-to-end --backend metal-fp32 \
+  --m 257 --n 259 --k 255 --min-runs 20 --min-duration 1 \
+  --export-json metal-end-to-end.json
+```
+
+每轮从 fresh host/shared A/B/C resource 开始，包含 shared-resource population、
+encode/submit/wait、readback copy 与输出消费；pipeline compilation、deallocation 和
+validation 在计时外。wall samples 与可获得的 command-buffer device samples 分开保存，
+后者必须全有或全无且逐轮对齐。该实现仅有 Apple target 编译证据，尚无实机归档；
+它也不把 unified-memory shared resource 描述为 PCIe/DMA 或物理内存带宽。
 
 导出机器可读报告：
 
@@ -279,6 +296,9 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | CPU W4A16 / OCP MXFP4 / GGML IQ2_XXS / IQ3_XXS decode-only | 已实现 |
 | CPU W8A16 storage-decode-compute GEMM backend | 已实现 |
 | 跨平台 CPU allocation-to-result end-to-end GEMM | 已实现 |
+| Metal FP32 fresh-resource-to-result end-to-end GEMM | 已实现（Apple compile-only，待两类 Mac 实机验证） |
+| schema v7 execution context（供电/LPM、Accelerate 调用线程 QoS） | 已实现（best-effort；unknown 不推断） |
+| manifest protocol v2 full gate | 32-case 协议已实现；尚无 M1/M2 与 M3/M4 successful 归档 |
 
 ## 可复现性
 

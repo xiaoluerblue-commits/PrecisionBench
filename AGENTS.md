@@ -16,6 +16,8 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 - `src/backend/`: backend traits and implementations.
 - `src/hardware.rs`: best-effort facts only; unknown is preferable to guessed SKU data.
 - `src/report.rs`: versioned report schema and exporters.
+- `src/end_to_end.rs`: separately keyed CPU and Metal allocation-to-result workloads.
+- `scripts/validate_macos.py`: manifest protocol v2, 32-case real-device gate.
 - `tests/`: behavior and report compatibility tests.
 
 ## Engineering rules
@@ -27,6 +29,10 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 - New kernels require a small deterministic reference test, odd/non-tile-aligned dimensions, and documented error tolerances.
 - Unsupported capability must produce a clear error or `unsupported`, never a silent fallback.
 - Preserve raw latency samples in JSON. Percentiles use raw samples; trimmed mean is a separate statistic.
+- Schema v7 ordinary reports preserve best-effort power/LPM evidence; Accelerate
+  calling-thread QoS is observable, but internal worker count/control is not.
+- Backend lifecycle is explicit: prepare outside timing, then execute,
+  synchronize, and validate after samples. Do not collapse these boundaries.
 - Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` before committing.
 
 ## Current scope
@@ -39,3 +45,8 @@ IQ2_XXS/IQ3_XXS paths are implemented but still require real Apple Silicon valid
 CPU decode references cover W4A16, OCP MXFP4, IQ2_XXS, and IQ3_XXS; CPU W8A16 is
 also an implemented software decode-compute GEMM reference. Treat all custom low-bit
 Metal paths as software decode-compute unless independently demonstrated otherwise.
+CPU and Metal FP32 end-to-end workloads are separate from kernel-only GEMM; the Metal
+path is Apple compile-only and includes fresh resources, population, synchronized
+execution, readback, and consumption. The full Mac protocol contains 32 cases. At
+revision `f307370`, 78 portable tests pass, but neither test count nor Apple target
+cross-compilation replaces successful M1/M2 and M3/M4 full archives.

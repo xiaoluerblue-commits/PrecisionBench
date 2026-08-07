@@ -1,6 +1,6 @@
 # Design and roadmap completion audit
 
-Audit baseline: repository revision `2d9c429` (2026-08-06). This document audits
+Audit baseline: repository revision `f307370` (2026-08-07). This document audits
 repository evidence; it is not a hardware performance result and does not upgrade
 an implementation merely because it cross-compiles for an Apple target.
 
@@ -14,11 +14,16 @@ an implementation merely because it cross-compiles for an Apple target.
 | evidence-gated unsupported | The project deliberately refuses a claim/API path until its semantic, ABI, or instruction-path evidence exists. |
 | incomplete | A DESIGN requirement or roadmap completion condition lacks implementation or sufficient evidence. |
 
-`scripts/validate_macos.py` and `docs/MACOS_VALIDATION.md` define a useful
-platform gate, but no committed `validation-artifacts` or release-linked M1/M2
-and M3/M4 manifests exist at this revision. Consequently Accelerate, MPS, every
-custom Metal kernel, Metal timestamps, and Metal bandwidth remain real-device
-unverified. A successful Apple target build is only compile evidence.
+`scripts/validate_macos.py` and `docs/MACOS_VALIDATION.md` define a 32-case
+`full` platform gate (manifest protocol v2), but no retained/release-linked
+successful M1/M2 and M3/M4 full archives exist at this revision. Consequently
+Accelerate, MPS, every custom Metal kernel, Metal timestamps, Metal bandwidth,
+and Metal end-to-end remain real-device unverified. A successful Apple target
+build is only compile evidence.
+
+At this baseline the portable test suite contains 78 passing tests. That count
+is evidence for the locally exercised contracts only; it is not Apple execution
+evidence and does not close a platform gate.
 
 ## Phase-by-phase roadmap audit
 
@@ -30,7 +35,7 @@ Status: **implemented + local verified** for the stated Phase 0 scope.
 |---|---|---|---|
 | CLI and hardware summary | `src/cli.rs`, `src/hardware.rs`, `src/main.rs` | CLI integration tests exercise structured `info` | Apple-only device facts are compile-only. |
 | CPU FP32 reference GEMM and validation | `src/backend/cpu_reference.rs`, `src/backend/data.rs` | unit tests and odd-shape CLI tests | This is a correctness baseline, not peak CPU throughput. |
-| warm-up, raw samples and statistics | `src/benchmark/`, `src/report.rs` | percentile/statistics tests and schema-v4 integration tests | Raw samples remain authoritative as required. |
+| warm-up, raw samples and statistics | `src/benchmark/`, `src/report.rs` | percentile/statistics tests and schema-v7 integration tests | Raw samples remain authoritative as required. |
 | JSON/CSV | `src/report.rs` | report integration tests | Implemented for benchmark reports in scope. |
 
 The Phase 0 completion condition is met locally. This does not imply any Apple
@@ -77,6 +82,10 @@ Status: **implemented + local verified** for control/report logic.
 - Cyclic suite rotation, structured unsupported and compatibility-key drift
   groups: `src/suite.rs` and suite tests.
 - Temperature is honestly `unknown`; throughput drift is only a signal.
+- Schema v7 ordinary reports best-effort observe power source and Low Power
+  Mode with source/reason evidence. Accelerate reports calling-thread QoS while
+  explicitly preserving internal worker count as unknown and thread control as
+  uncontrolled.
 
 Execution of Apple cases inside a suite remains real-device unverified, but the
 portable orchestration completion condition is met.
@@ -182,6 +191,10 @@ the explicitly optional MLX path remains unavailable.
   state machines reject duplicate/missing transitions, and a Metal command
   buffer remains owned until synchronization. GPU lifecycle execution remains
   real-device unverified.
+- Schema v7 execution context is implemented best-effort: ordinary reports
+  preserve observed/unknown power source and Low Power Mode with source and
+  reason; Accelerate additionally records calling-thread pthread QoS and does
+  not invent internal worker information.
 
 ### Incomplete or contradictory against DESIGN
 
@@ -209,22 +222,42 @@ the explicitly optional MLX path remains unavailable.
    cross-format ranking—which is appropriate while Apple platform gates remain
    open.
 
-## Evidence required to close the remaining roadmap
+## Exact evidence required to close the remaining roadmap
 
-1. Produce and retain successful `full` protocol archives from at least one
-   M1/M2 and one M3/M4 machine, including environment, manifest, logs and raw
-   reports. Unsupported cases remain incomplete rather than passed.
-2. Investigate every real-device failure before updating phase labels; confirm
-   Metal runtime shader compilation, numerical validation, complete device-time
-   vectors and 4096 smoke allocation/execution.
-3. Run the `full` protocol on both required Apple hardware classes and retain the
-   strict standard-float zero/extreme/special-value Metal test logs; keep them
-   outside performance samples.
-4. Verify per-report power/QoS observations in the retained real-device archives;
-   unknown observations remain valid evidence but limit controlled comparison.
-5. Run and archive the Metal FP32 end-to-end odd-shape protocol case on required Mac classes.
-6. Keep MPS FP16, native BF16, MLX and unpinned IQ variants unsupported until
-   their API/ABI/arithmetic evidence gates are independently satisfied.
+The following list is exhaustive at revision `f307370`; implementation is not a
+substitute for any listed evidence:
+
+1. Retain one successful manifest-protocol-v2 `full` archive from an M1/M2 Mac
+   and one from an M3/M4 Mac. Each archive must contain all 32 cases,
+   `environment.json`, `info.json`, `manifest.json`, complete logs, and raw
+   schema-v7 reports. Any failed or unsupported case leaves that machine-class
+   gate incomplete.
+2. In both archives, all 11 odd-shape GEMM/decode-GEMM cases and all 11 single-run
+   4096 smoke cases must execute and validate. This is the required runtime
+   evidence for Accelerate, MPS FP32, Metal FP32/FP16/BF16-storage, W8A8,
+   W4A16, MXFP4, IQ2_XXS, IQ3_XXS, and CPU W8A16 in the protocol context.
+3. In both archives, Metal read, write, and blit-copy cases must pass sentinel or
+   checksum validation with non-empty wall samples. Where command-buffer device
+   timestamps are reported, vectors must be complete and aligned with wall
+   samples; timestamp absence must remain explicit rather than synthesized.
+4. In both archives, the strict out-of-band Metal standard-float special-value
+   Cargo test must pass and retain its log. NaN, signed-zero, infinity, and finite
+   extremes remain excluded from performance samples.
+5. In both archives, the Metal FP32 end-to-end odd-shape case must pass with its
+   fresh-resource/population/submit-wait/readback scope, validation, raw wall
+   samples, and all-or-none aligned device samples.
+6. In both archives, all four CPU decode cases must execute and validate, and
+   every ordinary report must pass schema-v7 workload, activation datatype,
+   operation semantics/unit, raw-sample, validation, and execution-context
+   checks performed by the protocol.
+7. Review the retained per-report power-source/Low-Power-Mode observations and
+   Accelerate calling-thread QoS evidence. Unknown is honest and accepted by the
+   schema, but differing or uncontrolled observations limit comparability and
+   must not be rewritten as controlled conditions.
+8. Keep MPS FP16, native BF16 matrix arithmetic, executable MLX, NVFP4, and
+   unpinned IQ variants unsupported/deferred unless separate API, ABI, arithmetic
+   instruction-path, correctness, and real-device evidence is added. These are
+   evidence-gated capabilities, not implicit claims closed by the 32-case gate.
 
 Until these items are closed, PrecisionBench is a substantial locally verified
 benchmark implementation with compile-checked Apple backends—not a completed,
