@@ -14,6 +14,8 @@
 Apple Silicon platform gate 使用 [`MACOS_VALIDATION.md`](MACOS_VALIDATION.md) 的
 versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；unsupported 是能力
 证据但不计作通过，Linux dry-run 和 Apple target 交叉编译均不构成实机验证。
+两份候选归档必须再由 `scripts/verify_macos_archives.py` 离线重验固定 case 矩阵和原始
+报告证据；manifest 自称 passed 不能单独关闭 platform gate。
 
 ## Phase 0 — 基准基础设施（已完成）
 
@@ -138,7 +140,7 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 
 1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 在 M1/M2 与 M3/M4
    各收集一份 manifest protocol v2 的 32-case successful full 归档；当前仓库没有通过归档；
-2. **执行上下文归档复核**：schema v7 已 best-effort 记录每份普通报告的供电来源与 Low
+2. **执行上下文归档复核**：schema v8 已 best-effort 记录每份普通报告的供电来源与 Low
    Power Mode，并为 Accelerate 记录调用线程 QoS、unknown 内部线程数与 uncontrolled
    控制状态；须在两类实机归档中复核 observation/source/reason，不得把 unknown 改写为受控；
 3. **正确性实机门禁**：在 M1/M2 与 M3/M4 上执行 full gate 中的标准浮点零值、极值及
@@ -146,7 +148,7 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 4. **end-to-end 实机门禁**：归档 Metal FP32 fresh-resource/upload/execution/readback odd-shape case；
 5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
 
-报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v7
+报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v8
 GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validation、原始样本检查，
 终端/JSON 差值）已实现。suite trend 使用通用 giga-operations 字段并显式记录 semantics
 与 unit，不再以 `gflops` 命名整数路径。

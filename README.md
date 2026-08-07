@@ -27,6 +27,14 @@ cargo run --release -- gemm --backend auto --m 256 --n 256 --k 256 \
 python3 scripts/validate_macos.py --profile full
 ```
 
+两类机器的归档都收集完成后，用离线验证器复核原始证据，而非只查看 manifest 汇总：
+
+```bash
+python3 scripts/verify_macos_archives.py /path/to/m1-m2 /path/to/m3-m4
+```
+
+详见 [macOS 实机验收协议](docs/MACOS_VALIDATION.md)。
+
 该协议要求分别在 M1/M2 与 M3/M4 至少各运行一份 full 归档。任何 unsupported 都会
 得到非零退出码和 `incomplete-unsupported` 状态，不会伪装成通过；Linux dry-run 只
 检查 case matrix，明确记录 `platform_verified=false`。详见
@@ -34,7 +42,7 @@ python3 scripts/validate_macos.py --profile full
 full profile 还会运行并归档标准浮点 Metal 的计时外 odd-shape NaN/Inf/零值/极值测试；
 这组严格正确性门禁失败时直接使整份归档失败。
 当前 manifest protocol v2 的 full profile 固定为 32 个 case，并强制普通报告使用
-schema v7、保存非空原始 wall samples 与 best-effort execution context。仓库尚无两类
+schema v8、保存非空原始 wall samples、结构化 validation 与 best-effort execution context。仓库尚无两类
 机器的 successful full 归档，因此这些 Apple 路径仍是 compile-only/unverified。
 
 最小的跨平台 end-to-end 场景与 kernel-only GEMM 分开运行：
@@ -233,7 +241,7 @@ memory-controller counter 所见的精确 DRAM 带宽。
 
 GEMM 可用 `--export-png run.png --png-metric operation-rate` 导出无系统字体依赖的
 逐样本派生图；也可选择 `latency`。图内保留 wall/device 图例和准确单位，原始 JSON
-样本仍是权威数据源。两个 schema-v7 GEMM/decode-GEMM 报告可严格比较：
+样本仍是权威数据源。两个 schema-v8 GEMM/decode-GEMM 报告可严格比较：
 
 ```bash
 precision-bench compare baseline.json candidate.json
@@ -254,7 +262,7 @@ device timing 会被拒绝。
 - 报告保存每轮样本、构建版本、后端、storage datatype、activation datatype、compute
   datatype、accumulator datatype 和执行模式；activation 不依赖 compute prose 或
   quantization activation bits 推断。
-- schema v7 的每份普通报告还保存 best-effort power source/Low Power Mode 证据；
+- schema v8 的每份普通报告还保存 best-effort power source/Low Power Mode 证据；
   Accelerate 另存调用线程 QoS，并将不可公开查询的内部线程数明确记为 unknown、线程
   控制记为 uncontrolled。
 - 未来低比特格式会区分 storage datatype 与 executed datatype。软件解码 FP4 不会被标记成原生 FP4 TOPS。
@@ -297,7 +305,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | CPU W8A16 storage-decode-compute GEMM backend | 已实现 |
 | 跨平台 CPU allocation-to-result end-to-end GEMM | 已实现 |
 | Metal FP32 fresh-resource-to-result end-to-end GEMM | 已实现（Apple compile-only，待两类 Mac 实机验证） |
-| schema v7 execution context（供电/LPM、Accelerate 调用线程 QoS） | 已实现（best-effort；unknown 不推断） |
+| schema v8 execution context（供电/LPM、Accelerate 调用线程 QoS） | 已实现（best-effort；unknown 不推断） |
 | manifest protocol v2 full gate | 32-case 协议已实现；尚无 M1/M2 与 M3/M4 successful 归档 |
 
 ## 可复现性

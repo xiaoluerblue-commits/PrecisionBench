@@ -47,7 +47,7 @@ special_values_follow_ieee_policy_on_odd_shape -- --nocapture` 命令执行，st
 写入对应 logs。它不是 benchmark report，不附加 `--export-json`，任何非零退出均为
 `failed`；测试输出中出现 “unsupported” 也不能把正确性失败降级为能力缺失。
 
-每个成功 report 必须能解析、使用 schema v7 并包含非空 wall samples；GEMM/decode-GEMM
+每个成功 report 必须能解析、使用 schema v8 并包含非空 wall samples；GEMM/decode-GEMM
 还必须显式携带受支持 workload kind、structural activation datatype、operation semantics
 与 unit。具有 validation
 对象的 workload 还必须包含数值误差字段。CLI validation 失败会使 case 失败。
@@ -87,3 +87,27 @@ GitHub Actions 的 macOS compile job 只为 `aarch64-apple-darwin` 运行 Clippy
 `cargo test --no-run`。即使该 job
 位于 Apple 托管 runner，也没有执行本协议的 full case matrix、采集环境归档或审核
 unsupported，因此不能作为实机验收记录。
+
+## 两份归档的离线复核
+
+收集到两份候选 full 归档后，应使用仓库内与 protocol v2 配套的离线验证器：
+
+```bash
+python3 scripts/verify_macos_archives.py \
+  /path/to/m1-or-m2-archive /path/to/m3-or-m4-archive
+```
+
+机器可读输出与留档结果分别使用 `--json` 和 `--export-json verification.json`。
+验证器不执行硬件 workload，因而可在 Linux CI 或发布机上离线运行。它也不会仅信任
+`manifest.status=passed`，而会重新检查固定的 32-case full 矩阵、每份原始 schema-v8
+report、非空且有限的 wall samples、validation、execution context、device samples
+全有或全无语义、odd/4096 shape、backend/format/operation identity，以及严格特殊值测试
+的命令和日志。
+
+芯片代际只接受归档时 `sysctl -n machdep.cpu.brand_string` 成功观察到的 Apple M1–M4
+字符串，并与 `info.json` 和每份 report 的 chip 字段交叉核对；文件名或人工标签不算
+硬件证据。两份归档必须恰好覆盖 M1/M2 与 M3/M4，并来自相同的完整 Git revision，
+所有报告也必须使用同一个 tool version。未知芯片、dirty worktree、不同 revision、quick、
+dry-run、unsupported、failed 或 not-run 都会使复核失败。二进制哈希仍保留在各归档内；
+由于不同 macOS/Xcode toolchain 的构建产物不承诺逐字节可复现，验证器不会错误地要求
+两台机器的 binary SHA-256 相同。

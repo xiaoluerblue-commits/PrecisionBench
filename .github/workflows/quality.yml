@@ -27,6 +27,8 @@ jobs:
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Test all features
         run: cargo test --locked --all-features
+      - name: Test offline macOS archive verifier
+        run: python3 -m unittest discover -s scripts/tests -v
       - name: Check macOS validation manifest without making a hardware claim
         run: >-
           python3 scripts/validate_macos.py

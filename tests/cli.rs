@@ -27,7 +27,7 @@ fn info_json_exposes_structured_capabilities() {
 }
 
 #[test]
-fn fixed_sample_plan_exports_schema_v7_report() {
+fn fixed_sample_plan_exports_schema_v8_report() {
     let directory = tempfile::tempdir().unwrap();
     let report_path = directory.path().join("report.json");
     let output = binary()
@@ -58,7 +58,7 @@ fn fixed_sample_plan_exports_schema_v7_report() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 7);
+    assert_eq!(report["metadata"]["schema_version"], 8);
     assert_eq!(report["backend"]["activation_datatype"], "FP32");
     assert_eq!(report["workload"]["measured_runs"], 3);
     assert_eq!(
@@ -115,11 +115,18 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
 
     let report: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(report_path).unwrap()).unwrap();
-    assert_eq!(report["metadata"]["schema_version"], 7);
+    assert_eq!(report["metadata"]["schema_version"], 8);
     assert_eq!(report["workload"]["kind"], "streaming-bandwidth");
     assert_eq!(report["workload"]["requested_working_set_bytes"], 103);
     assert_eq!(report["workload"]["allocated_working_set_bytes"], 104);
     assert_eq!(report["workload"]["measured_bytes_per_run"], 208);
+    assert_eq!(report["validation"]["status"], "passed");
+    assert!(
+        report["validation"]["method"]
+            .as_str()
+            .unwrap()
+            .contains("post-sample")
+    );
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
     assert!(
         report["backend"]["traffic_scope"]

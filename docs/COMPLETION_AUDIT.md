@@ -24,6 +24,9 @@ build is only compile evidence.
 At this baseline the portable test suite contains 78 passing tests. That count
 is evidence for the locally exercised contracts only; it is not Apple execution
 evidence and does not close a platform gate.
+`scripts/verify_macos_archives.py` independently revalidates a candidate archive
+pair instead of trusting manifest status, but the verifier itself is likewise
+not hardware evidence and cannot replace producing those two archives.
 
 ## Phase-by-phase roadmap audit
 
@@ -35,7 +38,7 @@ Status: **implemented + local verified** for the stated Phase 0 scope.
 |---|---|---|---|
 | CLI and hardware summary | `src/cli.rs`, `src/hardware.rs`, `src/main.rs` | CLI integration tests exercise structured `info` | Apple-only device facts are compile-only. |
 | CPU FP32 reference GEMM and validation | `src/backend/cpu_reference.rs`, `src/backend/data.rs` | unit tests and odd-shape CLI tests | This is a correctness baseline, not peak CPU throughput. |
-| warm-up, raw samples and statistics | `src/benchmark/`, `src/report.rs` | percentile/statistics tests and schema-v7 integration tests | Raw samples remain authoritative as required. |
+| warm-up, raw samples and statistics | `src/benchmark/`, `src/report.rs` | percentile/statistics tests and schema-v8 integration tests | Raw samples remain authoritative as required. |
 | JSON/CSV | `src/report.rs` | report integration tests | Implemented for benchmark reports in scope. |
 
 The Phase 0 completion condition is met locally. This does not imply any Apple
@@ -82,7 +85,7 @@ Status: **implemented + local verified** for control/report logic.
 - Cyclic suite rotation, structured unsupported and compatibility-key drift
   groups: `src/suite.rs` and suite tests.
 - Temperature is honestly `unknown`; throughput drift is only a signal.
-- Schema v7 ordinary reports best-effort observe power source and Low Power
+- Schema v8 ordinary reports best-effort observe power source and Low Power
   Mode with source/reason evidence. Accelerate reports calling-thread QoS while
   explicitly preserving internal worker count as unknown and thread control as
   uncontrolled.
@@ -191,7 +194,7 @@ the explicitly optional MLX path remains unavailable.
   state machines reject duplicate/missing transitions, and a Metal command
   buffer remains owned until synchronization. GPU lifecycle execution remains
   real-device unverified.
-- Schema v7 execution context is implemented best-effort: ordinary reports
+- Schema v8 execution context is implemented best-effort: ordinary reports
   preserve observed/unknown power source and Low Power Mode with source and
   reason; Accelerate additionally records calling-thread pthread QoS and does
   not invent internal worker information.
@@ -208,10 +211,10 @@ the explicitly optional MLX path remains unavailable.
    real-device protocol as a strict archived Cargo-test case, but remain only Apple
    compile-checked and have no real-device execution archive. Special values are
    deliberately excluded from performance samples.
-3. **Accelerate execution-context evidence is best-effort.** Schema v7 records
+3. **Accelerate execution-context evidence is best-effort.** Schema v8 records
    calling-thread pthread QoS and explicitly marks internal worker count unknown
    and control uncontrolled; no stable public Accelerate API exposes worker count/QoS.
-4. **Power state is best-effort rather than guaranteed.** Schema v7 ordinary reports
+4. **Power state is best-effort rather than guaranteed.** Schema v8 ordinary reports
    query current power source and Low Power Mode with public `pmset` output and preserve
    unknown/source/reason. This does not lock power state during a run.
 5. **Metal end-to-end lacks real-device evidence.** The FP32 implementation includes
@@ -230,7 +233,7 @@ substitute for any listed evidence:
 1. Retain one successful manifest-protocol-v2 `full` archive from an M1/M2 Mac
    and one from an M3/M4 Mac. Each archive must contain all 32 cases,
    `environment.json`, `info.json`, `manifest.json`, complete logs, and raw
-   schema-v7 reports. Any failed or unsupported case leaves that machine-class
+   schema-v8 reports. Any failed or unsupported case leaves that machine-class
    gate incomplete.
 2. In both archives, all 11 odd-shape GEMM/decode-GEMM cases and all 11 single-run
    4096 smoke cases must execute and validate. This is the required runtime
@@ -247,7 +250,7 @@ substitute for any listed evidence:
    fresh-resource/population/submit-wait/readback scope, validation, raw wall
    samples, and all-or-none aligned device samples.
 6. In both archives, all four CPU decode cases must execute and validate, and
-   every ordinary report must pass schema-v7 workload, activation datatype,
+   every ordinary report must pass schema-v8 workload, activation datatype,
    operation semantics/unit, raw-sample, validation, and execution-context
    checks performed by the protocol.
 7. Review the retained per-report power-source/Low-Power-Mode observations and

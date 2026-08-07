@@ -7,6 +7,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import pathlib
 import platform
 import subprocess
@@ -154,8 +155,8 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
     if not isinstance(samples, list) or not samples:
         return "report has no authoritative wall samples"
     metadata = report.get("metadata")
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != 7:
-        return "report schema_version is not supported schema v7"
+    if not isinstance(metadata, dict) or metadata.get("schema_version") != 8:
+        return "report schema_version is not supported schema v8"
     context_problem = validate_execution_context(report)
     if context_problem:
         return context_problem
@@ -184,18 +185,21 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
         if not isinstance(activation, str) or not activation:
             return "GEMM report has no structural activation datatype"
     validation = report.get("validation")
-    if validation is not None:
-        if not isinstance(validation, dict):
-            return "report validation is not an object"
+    if not isinstance(validation, dict):
+        return "report has no structured validation evidence"
+    if workload_kind == "streaming-bandwidth":
+        if validation.get("status") != "passed" or not isinstance(validation.get("method"), str) or not validation["method"]:
+            return "streaming report has no successful validation status and method"
+    else:
         for key in ("max_absolute_error", "max_relative_error", "rmse"):
             value = validation.get(key)
-            if not isinstance(value, (int, float)):
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
                 return f"validation field {key} is absent or non-numeric"
     return None
 
 
 def validate_execution_context(payload: dict[str, object]) -> str | None:
-    hardware = payload.get("hardware")
+    hardware = payload.get("hardware", payload)
     if not isinstance(hardware, dict):
         return "report has no hardware object"
     context = hardware.get("execution_context")

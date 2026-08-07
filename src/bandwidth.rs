@@ -24,6 +24,13 @@ pub(crate) struct BandwidthReport {
     device_statistics: Option<Statistics>,
     device_samples_ms: Vec<f64>,
     sample_gb_per_second: Vec<f64>,
+    validation: BandwidthValidation,
+}
+
+#[derive(Debug, Serialize)]
+struct BandwidthValidation {
+    status: &'static str,
+    method: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -256,6 +263,10 @@ pub(crate) fn measure(args: BandwidthArgs) -> Result<BandwidthReport> {
         device_statistics: Statistics::from_milliseconds(&device_samples_ms).ok(),
         device_samples_ms,
         sample_gb_per_second,
+        validation: BandwidthValidation {
+            status: "passed",
+            method: "backend-specific post-sample sentinel/checksum validation",
+        },
     };
 
     Ok(report)

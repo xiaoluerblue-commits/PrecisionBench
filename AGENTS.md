@@ -29,7 +29,7 @@ PrecisionBench measures numerical kernels with explicit semantics. Never report 
 - New kernels require a small deterministic reference test, odd/non-tile-aligned dimensions, and documented error tolerances.
 - Unsupported capability must produce a clear error or `unsupported`, never a silent fallback.
 - Preserve raw latency samples in JSON. Percentiles use raw samples; trimmed mean is a separate statistic.
-- Schema v7 ordinary reports preserve best-effort power/LPM evidence; Accelerate
+- Schema v8 ordinary reports preserve best-effort power/LPM evidence; Accelerate
   calling-thread QoS is observable, but internal worker count/control is not.
 - Backend lifecycle is explicit: prepare outside timing, then execute,
   synchronize, and validate after samples. Do not collapse these boundaries.

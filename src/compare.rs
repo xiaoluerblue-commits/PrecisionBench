@@ -13,7 +13,7 @@ use crate::{
     report::{ComparisonKey, QuantizationComparisonKey},
 };
 
-const SUPPORTED_SCHEMA_VERSION: u32 = 7;
+const SUPPORTED_SCHEMA_VERSION: u32 = 8;
 
 #[derive(Debug, Deserialize)]
 struct GemmReportInput {

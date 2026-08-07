@@ -240,9 +240,9 @@ GEMM PNG 可选择 synchronized wall/device latency（`ms`），或由每个原�
 图例及运行序号语义，且绘图不得依赖宿主机字体安装。量化路径标为
 `equivalent GFLOP/s`，INT32 路径标为 `G integer op/s`。
 
-schema v7 同时包含 structural activation datatype 与上述 execution-context evidence。后者不进入数值格式兼容键，性能比较者
+schema v8 包含 structural activation datatype、execution-context evidence、end-to-end device timing 语义与 bandwidth validation。执行上下文不进入数值格式兼容键，性能比较者
 仍应审查 power/QoS 是否相容，不应把观测不到的上下文当成相同。`compare` 只读取当前
-明确支持的 schema-v7 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
+明确支持的 schema-v8 `dense-gemm`/`decode-gemm` JSON。两侧均须有非空有限的 wall
 samples 和有效 validation；device samples 如参与比较，必须两侧存在并与 wall
 一一对应。只有扩展后的 `ComparisonKey` 完全一致时才输出由原始
 样本重新派生的延迟和 operation-rate 差值。bandwidth、decode、未知 schema 或语义
