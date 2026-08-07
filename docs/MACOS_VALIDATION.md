@@ -2,6 +2,7 @@
 
 本协议用于把“代码可交叉编译”推进到“已在真实 Apple Silicon 验证”。仓库中的实现状态
 不会因为 Linux dry-run 或 Apple target 交叉编译而自动变成实机已验证。
+当前 manifest protocol version 为 2；v2 在 v1 矩阵上增加 Metal FP32 end-to-end case。
 
 ## 验收矩阵
 
@@ -19,6 +20,7 @@ python3 scripts/validate_macos.py --profile full
 - 上述全部 GEMM backend 的单轮 `4096×4096×4096` allocation/execution smoke；
 - Metal read、write、blit copy，默认 256 MiB 工作集；
 - W4A16、MXFP4、IQ2_XXS、IQ3_XXS CPU decode reference。
+- Metal FP32 end-to-end `7×9×35`：fresh host/shared resources、同步执行、readback 与 validation。
 
 4096 custom scalar kernel 可能很慢，且统一内存压力较大。这是故意保留的 smoke gate；
 不能跑完时应保留 `failed` 归档，不能删除 case 后宣称 full 验收。开发期间可使用

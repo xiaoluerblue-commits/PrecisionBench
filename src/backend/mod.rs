@@ -5,7 +5,7 @@ pub(crate) mod data;
 #[cfg(target_os = "macos")]
 mod accelerate;
 #[cfg(target_os = "macos")]
-mod metal;
+pub(crate) mod metal;
 #[cfg(target_os = "macos")]
 pub(crate) mod metal_bandwidth;
 #[cfg(target_os = "macos")]

@@ -69,16 +69,20 @@ CPU oracle、奇数尺寸验证和 wall/device 双计时，但仍待 Apple Silic
 
 完成条件：带宽指标与 GEMM effective traffic 在 schema 和 UI 中完全分离。
 
-## Phase 2C — 最小 End-to-end 场景（CPU reference 已实现）
+## Phase 2C — 最小 End-to-end 场景（CPU 已验证；Metal 代码完成、待实机）
 
 - 独立 `end-to-end-cpu-gemm` workload 与 compatibility key；
 - 每轮包含 A/B/C 分配、确定性 FP32 输入生成、同步 reference GEMM 和输出消费；
 - 结构化记录 transfer 不适用，以及 deallocation/validation 排除边界；
 - 双停止条件、原始 wall samples、FP64 抽样验证和 JSON/CSV 导出。
+- 独立 `end-to-end-metal-gemm` FP32 场景，每轮包含 fresh host/shared resources、
+  shared-resource population、encode/submit/wait、readback copy 与消费；pipeline 编译排除；
+- Metal synchronized wall 与全有或全无、逐轮对齐的 command-buffer device samples，
+  并明确统一内存 shared resource 不是 PCIe/DMA 或物理带宽测量。
 
 完成条件：不能与 kernel-only GEMM 混排；effective operation rate 不宣传为 kernel
-throughput，allocation bytes 不宣传为带宽。GPU end-to-end 场景必须另行定义真实 upload、
-execution、synchronization 和 readback 边界，不能从本 CPU 场景推断。
+throughput，allocation/copy bytes 不宣传为带宽。Metal 路径须在真实 Apple Silicon 上通过
+odd-shape protocol case 后才满足 platform gate。
 
 ## Phase 3 — INT8 与 W4A16
 
@@ -132,7 +136,7 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 收集 M1/M2 与 M3/M4 两类 full 归档；当前仓库没有通过归档；
 2. **报告语义缺口**：记录 Accelerate 线程/QoS 与可获得的供电状态；
 3. **正确性后续**：在 Apple 实机验收中执行标准浮点零值、极值及 NaN/Inf odd-shape tests，并归档结果；
-4. **end-to-end 扩展**：另行定义 GPU upload、execution、synchronization、readback 的完整计时边界；
+4. **end-to-end 实机门禁**：归档 Metal FP32 fresh-resource/upload/execution/readback odd-shape case；
 5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
 
 报告交付状态：GEMM wall/device latency 或逐样本 operation-rate PNG、严格 schema-v7

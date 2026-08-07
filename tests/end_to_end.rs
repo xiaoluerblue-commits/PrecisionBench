@@ -129,3 +129,32 @@ fn rejects_maximum_below_minimum() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("max-runs"));
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn metal_backend_is_structurally_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "end-to-end",
+            "--backend",
+            "metal-fp32",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("end-to-end backend MetalFp32 is unsupported"));
+    assert!(stderr.contains("only available on macOS"));
+}

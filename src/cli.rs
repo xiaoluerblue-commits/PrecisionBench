@@ -23,13 +23,13 @@ pub enum Command {
     Suite(SuiteArgs),
     /// Compare two compatible, validated versioned GEMM JSON reports.
     Compare(CompareArgs),
-    /// Measure an explicitly scoped allocation-to-result CPU GEMM scenario.
+    /// Measure an explicitly scoped allocation-to-result GEMM scenario.
     EndToEnd(EndToEndArgs),
 }
 
 #[derive(Clone, Debug, Args)]
 pub struct EndToEndArgs {
-    /// Execution path. Only the portable CPU reference scenario is currently defined.
+    /// Execution path. Metal FP32 includes shared-resource upload and readback copies.
     #[arg(long, value_enum, default_value_t = EndToEndBackendKind::CpuReference)]
     pub backend: EndToEndBackendKind,
     #[arg(long, default_value_t = 256, value_parser = positive_usize)]
@@ -58,6 +58,7 @@ pub struct EndToEndArgs {
 #[serde(rename_all = "kebab-case")]
 pub enum EndToEndBackendKind {
     CpuReference,
+    MetalFp32,
 }
 
 #[derive(Clone, Debug, Args)]
