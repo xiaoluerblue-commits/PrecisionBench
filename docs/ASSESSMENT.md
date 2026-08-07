@@ -37,6 +37,11 @@ results/
 - `environment.json` 保存 best-effort 硬件和执行上下文；
 - `raw/` 保存每个成功 workload 的 schema-v8 原始样本报告。
 
+Markdown 按标准浮点 GEMM、整数/低比特 GEMM、显式流量带宽、decode-only 和
+end-to-end 分区。FP32 的 CPU reference、Accelerate、MPS 与 custom Metal 相邻显示；
+带宽按 read/write/copy 将 CPU 与 GPU 相邻显示。表格同时列出设备、规模、后端、Wall
+中位延迟、吞吐、CV 和样本数，并在文末解释所有指标与单位。
+
 Markdown 是派生阅读视图，raw JSON 样本仍是权威数据。报告不会把 counted traffic 称为
 物理 DRAM 带宽，也不会把软件低比特 decode-compute 吞吐称为原生 TOPS。
 

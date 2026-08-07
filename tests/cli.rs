@@ -31,6 +31,10 @@ fn quick_assessment_exports_english_markdown_aggregate_and_raw_reports() {
     assert_eq!(report["summary"]["failed"], 0);
     let markdown = std::fs::read_to_string(output_directory.join("summary.md")).unwrap();
     assert!(markdown.contains("# PrecisionBench Compute Assessment"));
+    assert!(markdown.contains("Standard floating-point GEMM"));
+    assert!(markdown.contains("Integer and low-bit GEMM"));
+    assert!(markdown.contains("Metric and unit glossary"));
+    assert!(markdown.contains("equivalent GFLOP/s"));
     assert!(markdown.contains("Interpretation boundaries"));
     assert!(
         std::fs::read_dir(output_directory.join("raw"))

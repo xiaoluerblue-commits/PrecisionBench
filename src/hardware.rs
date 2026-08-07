@@ -302,7 +302,7 @@ impl fmt::Display for HardwareInfo {
         )?;
         write!(
             formatter,
-            "\nGPU cores: unknown (not guessed)\nAdvertised bandwidth: unknown (not guessed)"
+            "\nGPU cores: unknown (Metal exposes no stable core-count API; not inferred from the chip name)\nAdvertised bandwidth: unknown (no stable public API or versioned SKU database; not inferred from the chip name)"
         )
     }
 }
