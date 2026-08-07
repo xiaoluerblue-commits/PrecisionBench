@@ -61,6 +61,9 @@ class ArchiveEvidence:
     chip_class: str | None = None
     git_revision: str | None = None
     tool_version: str | None = None
+    observed_context: dict[str, set[str]] = field(
+        default_factory=lambda: {"power_source": set(), "low_power_mode": set()}
+    )
     errors: list[str] = field(default_factory=list)
 
     def fail(self, message: str) -> None:
@@ -133,10 +136,14 @@ def validate_context(payload: dict[str, Any], label: str, evidence: ArchiveEvide
             evidence.fail(f"{label}: {name} observation has no reason")
         if status == "observed" and "value" not in observation:
             evidence.fail(f"{label}: observed {name} has no value")
+        elif status == "observed":
+            evidence.observed_context[name].add(
+                json.dumps(observation["value"], sort_keys=True)
+            )
 
 
 def validate_validation(value: Any, workload: str, label: str,
-                        evidence: ArchiveEvidence) -> None:
+                        evidence: ArchiveEvidence, report: dict[str, Any]) -> None:
     if not isinstance(value, dict):
         evidence.fail(f"{label}: missing structured validation evidence")
         return
@@ -147,11 +154,47 @@ def validate_validation(value: Any, workload: str, label: str,
         if value.get("status") != "passed" or not nonempty_string(value.get("method")):
             evidence.fail(f"{label}: streaming validation must record passed status and method")
         return
+    checked = value.get("checked_elements")
+    if not isinstance(checked, int) or isinstance(checked, bool) or checked <= 0:
+        evidence.fail(f"{label}: validation.checked_elements must be a positive integer")
     for key in ("max_absolute_error", "max_relative_error", "rmse"):
         item = value.get(key)
         if (not isinstance(item, (int, float)) or isinstance(item, bool)
                 or not math.isfinite(item) or item < 0):
             evidence.fail(f"{label}: invalid validation field {key}")
+    maximum = value.get("max_absolute_error")
+    rmse = value.get("rmse")
+    if (isinstance(maximum, (int, float)) and isinstance(rmse, (int, float))
+            and math.isfinite(maximum) and math.isfinite(rmse) and rmse > maximum):
+        evidence.fail(f"{label}: validation RMSE cannot exceed maximum absolute error")
+
+    report_workload = report.get("workload", {})
+    backend = report.get("backend", {})
+    if workload == "decode":
+        expected_checked = report_workload.get("logical_elements")
+        if checked != expected_checked or maximum != 0 or value.get("max_relative_error") != 0 or rmse != 0:
+            evidence.fail(f"{label}: decode validation must cover every element exactly")
+        return
+    m, n, k = (report_workload.get(name) for name in ("m", "n", "k"))
+    requested = backend.get("requested")
+    if all(isinstance(item, int) and not isinstance(item, bool) and item > 0
+           for item in (m, n, k)):
+        sample_limit = 4096 if requested == "cpu-w8a16" else 64
+        if checked != min(m * n, sample_limit):
+            evidence.fail(f"{label}: validation.checked_elements does not match the backend sampling contract")
+        exact = requested == "metal-w8a8"
+        tolerance_factor = {
+            "metal-w4a16": 2.0e-6,
+            "metal-mxfp4": 2.0e-6,
+            "metal-iq2-xxs": 4.0e-6,
+            "metal-iq3-xxs": 4.0e-6,
+        }.get(requested)
+        if exact and any(value.get(key) != 0 for key in
+                         ("max_absolute_error", "max_relative_error", "rmse")):
+            evidence.fail(f"{label}: exact W8A8 validation contains non-zero error")
+        if (tolerance_factor is not None and isinstance(maximum, (int, float))
+                and maximum > tolerance_factor * k):
+            evidence.fail(f"{label}: fused decode-GEMM error exceeds its pinned acceptance tolerance")
 
 
 def validate_report(report: Any, expected_workload: str, label: str,
@@ -179,6 +222,8 @@ def validate_report(report: Any, expected_workload: str, label: str,
         validate_statistics(report.get("statistics"), wall, label, evidence)
     device_present = "device_samples_ms" in report
     device = report.get("device_samples_ms", [])
+    if expected_workload != "decode" and not device_present:
+        evidence.fail(f"{label}: schema-v{REPORT_SCHEMA_VERSION} report is missing device_samples_ms")
     if device_present:
         if not isinstance(device, list):
             evidence.fail(f"{label}: device_samples_ms is not an array")
@@ -189,6 +234,15 @@ def validate_report(report: Any, expected_workload: str, label: str,
             evidence.fail(f"{label}: device statistics and device samples violate all-or-none semantics")
         if isinstance(device, list) and device and finite_samples(device):
             validate_statistics(report.get("device_statistics"), device, f"{label} device", evidence)
+    if expected_workload == "end-to-end-metal-gemm":
+        timing_status = report.get("device_timing_status")
+        expected_status = (
+            "complete-command-buffer-timestamps"
+            if isinstance(device, list) and bool(device)
+            else "unavailable-or-incomplete-command-buffer-timestamps"
+        )
+        if timing_status != expected_status:
+            evidence.fail(f"{label}: device_timing_status disagrees with device samples")
 
     workload = report.get("workload")
     actual = workload.get("kind") if isinstance(workload, dict) else None
@@ -212,7 +266,7 @@ def validate_report(report: Any, expected_workload: str, label: str,
                 or measured_runs != len(wall)):
             evidence.fail(f"{label}: workload.measured_runs does not match raw wall samples")
 
-    validate_validation(report.get("validation"), expected_workload, label, evidence)
+    validate_validation(report.get("validation"), expected_workload, label, evidence, report)
     validate_context(report, label, evidence)
 
     hardware = report.get("hardware")
@@ -274,11 +328,40 @@ def verify_archive(path: pathlib.Path) -> ArchiveEvidence:
     elif git_status.get("stdout") != "":
         evidence.fail("archive was produced from a dirty Git worktree")
 
-    if isinstance(info, dict):
+    if not isinstance(info, dict):
+        evidence.fail("info: root must be a structured hardware object")
+    else:
         validate_context(info, "info", evidence)
         info_chip = info.get("chip_or_cpu")
         if evidence.chip is not None and info_chip != evidence.chip:
             evidence.fail(f"info chip {info_chip!r} differs from observed sysctl chip {evidence.chip!r}")
+        if info.get("architecture") != "aarch64":
+            evidence.fail("info: architecture is not aarch64")
+        if not nonempty_string(info.get("operating_system")):
+            evidence.fail("info: operating_system is absent")
+        metal = info.get("metal")
+        if not isinstance(metal, dict):
+            evidence.fail("info: successful full archive has no Metal device evidence")
+        else:
+            if not nonempty_string(metal.get("name")):
+                evidence.fail("info: Metal device has no name")
+            if (not isinstance(metal.get("registry_id"), int)
+                    or isinstance(metal.get("registry_id"), bool)
+                    or metal.get("registry_id") < 0):
+                evidence.fail("info: Metal device has no valid registry-id observation")
+            families = metal.get("supported_families")
+            if not isinstance(families, list) or not families or not all(nonempty_string(item) for item in families):
+                evidence.fail("info: Metal device has no supported-family observations")
+            bf16 = metal.get("bf16")
+            if not isinstance(bf16, dict):
+                evidence.fail("info: Metal device has no structured BF16 probe")
+            else:
+                for probe in ("shader_type", "native_matrix_arithmetic"):
+                    observation = bf16.get(probe)
+                    if (not isinstance(observation, dict)
+                            or observation.get("status") not in ("supported", "unsupported", "unknown")
+                            or not nonempty_string(observation.get("reason"))):
+                        evidence.fail(f"info: BF16 {probe} observation is incomplete")
 
     cases_value = manifest.get("cases")
     if not isinstance(cases_value, list):
@@ -360,11 +443,27 @@ def verify_archive(path: pathlib.Path) -> ArchiveEvidence:
                     continue
                 if re.search(r"unsupported|not supported|only available", text, re.IGNORECASE):
                     evidence.fail(f"case {case_id}: {suffix} log contains unsupported marker")
+            stdout_path = path / "logs" / f"{case_id}.stdout"
+            try:
+                stdout = stdout_path.read_text(encoding="utf-8")
+            except OSError:
+                stdout = ""
+            required_tests = (
+                "fp32_special_values_follow_ieee_policy_on_odd_shape",
+                "fp16_special_values_follow_ieee_policy_on_odd_shape",
+                "bf16_conversion_special_values_follow_ieee_policy_on_odd_shape",
+            )
+            if (not all(test_name in stdout for test_name in required_tests)
+                    or re.search(r"test result: ok\. 3 passed; 0 failed", stdout) is None):
+                evidence.fail(f"case {case_id}: log does not prove all three filtered tests ran and passed")
 
     summary = manifest.get("summary")
     if not isinstance(summary, dict) or any(summary.get(name) != (len(required) if name == "passed" else 0)
                                             for name in ("passed", "unsupported", "failed", "not-run")):
         evidence.fail("manifest.summary does not describe exactly the passed full case set")
+    for name, values in evidence.observed_context.items():
+        if len(values) > 1:
+            evidence.fail(f"execution context {name} changed within the archive")
     return evidence
 
 
@@ -381,6 +480,10 @@ def result_payload(archives: list[ArchiveEvidence]) -> dict[str, Any]:
     versions = {archive.tool_version for archive in archives if archive.tool_version is not None}
     if len(versions) != 1 or any(archive.tool_version is None for archive in archives):
         errors.append("all reports in both archives must use one compatible tool version")
+    for name in ("power_source", "low_power_mode"):
+        pair_values = set().union(*(archive.observed_context[name] for archive in archives))
+        if len(pair_values) > 1:
+            errors.append(f"archive pair has incompatible observed execution context: {name}")
     return {
         "verifier_schema_version": 1,
         "protocol_version": PROTOCOL_VERSION,

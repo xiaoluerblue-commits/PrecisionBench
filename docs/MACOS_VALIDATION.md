@@ -104,6 +104,12 @@ report、非空且有限的 wall samples、validation、execution context、devi
 全有或全无语义、odd/4096 shape、backend/format/operation identity，以及严格特殊值测试
 的命令和日志。
 
+离线复核还要求特殊值日志明确显示目标过滤测试实际运行且至少一项通过，不能用 Cargo
+的“零项测试、退出码 0”代替。`info.json` 必须保留实际观察到的 arm64、Metal device、
+family 与分层 BF16 probe；validation 必须具有非零覆盖数，exact 与 fused low-bit 路径
+分别服从其版本锁定的 exact/tolerance contract。GPU 报告不能通过同时删除 device timing
+字段来绕过全有或全无检查，end-to-end timing status 必须与数组状态一致。
+
 芯片代际只接受归档时 `sysctl -n machdep.cpu.brand_string` 成功观察到的 Apple M1–M4
 字符串，并与 `info.json` 和每份 report 的 chip 字段交叉核对；文件名或人工标签不算
 硬件证据。两份归档必须恰好覆盖 M1/M2 与 M3/M4，并来自相同的完整 Git revision，
@@ -111,3 +117,6 @@ report、非空且有限的 wall samples、validation、execution context、devi
 dry-run、unsupported、failed 或 not-run 都会使复核失败。二进制哈希仍保留在各归档内；
 由于不同 macOS/Xcode toolchain 的构建产物不承诺逐字节可复现，验证器不会错误地要求
 两台机器的 binary SHA-256 相同。
+同一归档内已观察到的供电来源或 Low Power Mode 若发生变化，或两份归档各自稳定观察到
+但值不相容，验证器会拒绝直接比较。`unknown` 仍保持 unknown，不会被猜测成某个稳定值；
+它不会制造错误的硬件结论，但也限制后续性能比较的控制强度。
