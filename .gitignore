@@ -5,3 +5,4 @@
 !docs/*.json
 validation-artifacts/
 __pycache__/
+precisionbench-results/
