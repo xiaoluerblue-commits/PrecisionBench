@@ -274,7 +274,7 @@ impl fmt::Display for HardwareInfo {
         if let Some(metal) = &self.metal {
             write!(
                 formatter,
-                "\nMetal device: {} | unified={} | families={}\nMetal max threads/threadgroup: {}x{}x{} | threadgroup memory: {} KiB",
+                "\nMetal device: {} | unified={} | families={}\nMetal max threadgroup dimensions: {}x{}x{} | threadgroup memory: {} KiB",
                 metal.name,
                 metal.has_unified_memory,
                 metal.supported_families.join(","),
