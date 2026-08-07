@@ -33,6 +33,10 @@ fn quick_assessment_exports_english_markdown_aggregate_and_raw_reports() {
     assert!(markdown.contains("# PrecisionBench Compute Assessment"));
     assert!(markdown.contains("Standard floating-point GEMM"));
     assert!(markdown.contains("Integer and low-bit GEMM"));
+    assert!(markdown.contains("Workload guide"));
+    assert!(markdown.contains("Backends in this report"));
+    assert!(markdown.contains("cpu-reference-end-to-end"));
+    assert!(markdown.contains("Portable scalar FP32 GEMM reference"));
     assert!(markdown.contains("Metric and unit glossary"));
     assert!(markdown.contains("equivalent GFLOP/s"));
     assert!(markdown.contains("Interpretation boundaries"));

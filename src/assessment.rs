@@ -623,6 +623,8 @@ fn write_markdown(path: &Path, report: &AssessmentReport, language: ReportLangua
             output.push_str(&format!("- `{}`\n", case.id));
         }
     }
+    write_workload_guide(&mut output, chinese);
+    write_backend_glossary(&mut output, &report.cases, chinese);
     write_glossary(&mut output, chinese);
     output.push_str(if chinese {
         "\n## 解释边界\n\n- 表中是所记录 API 或 kernel 路径的实测吞吐，不是硬件理论峰值。\n- 低比特路径的 equivalent operation rate 是软件 decode-compute 指标，不是原生低比特 TOPS。\n- 带宽是显式 counted traffic，不是 memory-controller 观测到的物理 DRAM 字节。\n- `raw/` 中的原始样本是权威数据；聚合表只用于阅读。\n"
@@ -643,9 +645,9 @@ fn write_result_sections(output: &mut String, cases: &[AssessmentCase], chinese:
                 "Standard floating-point GEMM"
             },
             if chinese {
-                "相同 profile 使用相同矩阵规模；FP32 的 CPU reference、Accelerate、MPS 与 custom Metal 相邻展示，便于观察不同执行路径。"
+                "稠密矩阵乘法 `C=A×B` 是神经网络线性层与科学计算的核心算子。本节按 `2×M×N×K` 计算逻辑浮点工作量；相同 profile 使用相同矩阵规模。FP32 的 CPU reference、Accelerate、MPS 与 custom Metal 相邻展示，用于理解不同执行路径的 achieved throughput，而不是宣称硬件理论峰值。"
             } else {
-                "A profile uses one matrix shape. FP32 CPU reference, Accelerate, MPS, and custom Metal are adjacent for execution-path context."
+                "Dense matrix multiplication `C=A×B` is central to neural-network linear layers and scientific computing. Logical floating-point work is `2×M×N×K`, and one profile uses one shape. FP32 CPU reference, Accelerate, MPS, and custom Metal are adjacent to show achieved throughput across execution paths, not theoretical hardware peak."
             },
         ),
         (
@@ -656,9 +658,9 @@ fn write_result_sections(output: &mut String, cases: &[AssessmentCase], chinese:
                 "Integer and low-bit GEMM"
             },
             if chinese {
-                "W8A16、W4A16、MXFP4 与 IQ 是软件 decode-compute；W8A8 使用整数运算单位。不同格式不能仅按数值直接排名。"
+                "本节观察量化权重/激活在 GEMM 中的执行成本，可反映低比特模型推理路径的解码与计算开销。W8A16、W4A16、MXFP4 与 IQ 是软件 decode-compute；W8A8 使用整数运算单位。格式、激活类型和算术语义不同，不能仅按显示数值直接排名。"
             } else {
-                "W8A16, W4A16, MXFP4, and IQ are software decode-compute paths; W8A8 uses an integer-operation unit. Different formats are not directly rankable by the displayed number alone."
+                "This section observes execution cost when quantized weights or activations participate in GEMM, including decode and compute overhead relevant to low-bit inference paths. W8A16, W4A16, MXFP4, and IQ are software decode-compute paths; W8A8 uses an integer-operation unit. Different formats, activation types, and arithmetic semantics are not rankable by the displayed number alone."
             },
         ),
         (
@@ -669,9 +671,9 @@ fn write_result_sections(output: &mut String, cases: &[AssessmentCase], chinese:
                 "Explicit-traffic bandwidth"
             },
             if chinese {
-                "CPU 与 GPU 的 read/write/copy 按操作排列；数值是 counted traffic，不是物理 DRAM counter。"
+                "本节分别执行大工作集 read、write 与 copy，用于观察显式内存访问路径的吞吐和抖动。CPU 与 GPU 按相同操作相邻排列；字节数来自算法访问计数，是 counted traffic，不是 memory-controller 观测的物理 DRAM 流量。"
             } else {
-                "CPU and GPU read/write/copy paths are grouped by operation. Values are counted traffic, not physical DRAM counters."
+                "This section runs large-working-set read, write, and copy operations to observe throughput and jitter of explicit memory-access paths. CPU and GPU results are adjacent by operation. Bytes are algorithmically counted traffic, not physical DRAM traffic observed by a memory-controller counter."
             },
         ),
         (
@@ -682,18 +684,18 @@ fn write_result_sections(output: &mut String, cases: &[AssessmentCase], chinese:
                 "CPU decode-only"
             },
             if chinese {
-                "只测已编码权重解码到预分配 FP32 输出，不包含 GEMM。"
+                "本节把已编码低比特权重解码到预分配 FP32 输出，用于隔离观察 unpack、码本查找、scale 应用和反量化成本。量化、内存分配与 GEMM 均不在计时范围内。"
             } else {
-                "Measures encoded-weight decode into preallocated FP32 output without GEMM."
+                "This section decodes encoded low-bit weights into preallocated FP32 output, isolating unpacking, codebook lookup, scale application, and dequantization cost. Quantization, allocation, and GEMM are outside the timed scope."
             },
         ),
         (
             "end-to-end",
             "End-to-end",
             if chinese {
-                "包含报告声明的分配、输入准备、执行、同步与输出消费，不能与 kernel-only GEMM 混排。"
+                "本节更接近一次完整调用：包含报告声明的资源分配、确定性输入准备、执行、同步与输出消费；Metal 路径还包含 shared-resource population/readback。它回答 allocation-to-result 的有效速率，不能与 kernel-only GEMM 吞吐混排。"
             } else {
-                "Includes the reported allocation, input preparation, execution, synchronization, and output-consumption scope; it is not comparable to kernel-only GEMM."
+                "This section approximates a complete invocation: it includes the reported allocation, deterministic input preparation, execution, synchronization, and output consumption; Metal also includes shared-resource population/readback. It reports allocation-to-result effective rate and is not comparable to kernel-only GEMM."
             },
         ),
     ];
@@ -806,6 +808,226 @@ fn precision_label(case: &AssessmentCase) -> &'static str {
         "decode-iq3-xxs" => "GGML IQ3_XXS decode",
         "end-to-end-cpu-reference" | "end-to-end-metal-fp32" => "FP32 allocation-to-result",
         _ => "unknown",
+    }
+}
+
+fn write_workload_guide(output: &mut String, chinese: bool) {
+    output.push_str(if chinese {
+        "\n## 测试项说明\n\n| 测试项 | 测量目标 | 如何理解结果 |\n|---|---|---|\n| 标准浮点 GEMM | 测量 FP32、FP16-product/FP32-accumulate、BF16-storage/FP32-compute 的矩阵乘法路径。 | 反映指定库或 kernel 在当前矩阵规模下的 achieved compute throughput；只应在明确理解 storage、compute、accumulator 和 timing scope 后比较。 |\n| 整数与低比特 GEMM | 测量 W8A8 整数 GEMM，以及 W8A16、W4A16、MXFP4、IQ 的融合 decode-compute。 | 反映量化推理算子路径；`equivalent GFLOP/s` 不是原生低比特硬件 TOPS，W8A8 则使用独立的整数单位。 |\n| 显式流量带宽 | 测量大工作集 read、write、copy 的同步 wall time 和 counted bytes。 | 用于观察软件可见内存访问路径；cache、write allocation 和系统流量会影响结果，不能称为精确物理 DRAM 带宽。 |\n| CPU decode-only | 单独测量 packed/码本/scale 格式解码到 FP32 输出。 | 帮助区分“格式解码成本”和“GEMM 计算成本”；不包含 GEMM，也不应使用 FLOP/s。 |\n| End-to-end | 测量从新资源、输入准备到同步结果消费的显式完整范围。 | 更接近调用级延迟和有效速率；包含的工作多于 kernel-only，因此不能与 GEMM kernel 吞吐直接排名。 |\n"
+    } else {
+        "\n## Workload guide\n\n| Workload | What it measures | How to interpret it |\n|---|---|---|\n| Standard floating-point GEMM | Matrix multiplication paths for FP32, FP16-product/FP32-accumulate, and BF16-storage/FP32-compute. | Achieved compute throughput of the specified library or kernel at the recorded shape. Compare only with explicit awareness of storage, compute, accumulator, and timing scope. |\n| Integer and low-bit GEMM | W8A8 integer GEMM plus fused W8A16, W4A16, MXFP4, and IQ decode-compute. | Represents quantized inference operator paths. `equivalent GFLOP/s` is not native low-bit hardware TOPS; W8A8 has a separate integer unit. |\n| Explicit-traffic bandwidth | Synchronized wall time and counted bytes for large-working-set read, write, and copy. | Observes software-visible memory-access paths. Cache, write allocation, and system traffic affect results, so this is not exact physical DRAM bandwidth. |\n| CPU decode-only | Packed/codebook/scale format decode into FP32 output in isolation. | Separates format decode cost from GEMM cost. It excludes GEMM and must not use FLOP/s. |\n| End-to-end | The explicit scope from fresh resources and input preparation through synchronized result consumption. | Closer to invocation latency and effective rate. It includes more work than kernel-only GEMM and is not directly rankable with it. |\n"
+    });
+}
+
+fn write_backend_glossary(output: &mut String, cases: &[AssessmentCase], chinese: bool) {
+    let mut backends = cases
+        .iter()
+        .filter_map(|case| case.backend.as_deref())
+        .collect::<Vec<_>>();
+    backends.sort_unstable();
+    backends.dedup();
+    output.push_str(if chinese {
+        "\n## 本次报告中的后端说明\n\n后端表示实际执行工作的软件/API/kernel 路径，不等同于独立硬件单元名称。\n\n| 后端标识 | 类型 | 含义 |\n|---|---|---|\n"
+    } else {
+        "\n## Backends in this report\n\nA backend is the software/API/kernel path that executes the work; it is not automatically the name of a distinct hardware unit.\n\n| Backend identifier | Type | Meaning |\n|---|---|---|\n"
+    });
+    for backend in backends {
+        let (kind, meaning) = backend_description(backend, chinese);
+        output.push_str(&format!(
+            "| `{}` | {} | {} |\n",
+            escape_markdown(backend),
+            kind,
+            meaning
+        ));
+    }
+}
+
+fn backend_description(name: &str, chinese: bool) -> (&'static str, &'static str) {
+    match (name, chinese) {
+        ("cpu-reference", true) => (
+            "CPU correctness baseline",
+            "可移植的标量 FP32 GEMM reference，主要用于验证和基础设施基线；没有针对硬件峰值优化。",
+        ),
+        ("cpu-reference", false) => (
+            "CPU correctness baseline",
+            "Portable scalar FP32 GEMM reference for correctness and infrastructure baselining; it is not optimized for hardware peak.",
+        ),
+        ("accelerate-sgemm", true) => (
+            "Apple CPU system library",
+            "Apple Accelerate CBLAS SGEMM 系统库路径。内部实现和 worker 数量不透明，结果不能直接称为 AMX 测量。",
+        ),
+        ("accelerate-sgemm", false) => (
+            "Apple CPU system library",
+            "Apple Accelerate CBLAS SGEMM system-library path. Internal implementation and worker count are opaque; this is not a direct AMX measurement.",
+        ),
+        ("mps-matrix-multiplication-fp32", true) => (
+            "Apple GPU system library",
+            "通过 MPSMatrixMultiplication 执行 FP32 GPU GEMM。它是系统库 achieved throughput，不公开底层指令选择。",
+        ),
+        ("mps-matrix-multiplication-fp32", false) => (
+            "Apple GPU system library",
+            "FP32 GPU GEMM through MPSMatrixMultiplication. It is system-library achieved throughput and does not expose underlying instruction selection.",
+        ),
+        ("custom-metal-fp32", true) => (
+            "Auditable GPU kernel",
+            "项目内可审计的自定义 Metal FP32 kernel，作为研究基线；不是高度调优的 GPU 峰值实现。",
+        ),
+        ("custom-metal-fp32", false) => (
+            "Auditable GPU kernel",
+            "Project-owned auditable Metal FP32 kernel used as a research baseline, not a highly tuned GPU peak implementation.",
+        ),
+        ("custom-metal-fp16-fp32-accumulate", true) => (
+            "Auditable GPU kernel",
+            "FP16 输入和乘积、FP32 累加的自定义 Metal kernel；FP16 舍入点是算术契约的一部分。",
+        ),
+        ("custom-metal-fp16-fp32-accumulate", false) => (
+            "Auditable GPU kernel",
+            "Custom Metal kernel with FP16 inputs/products and FP32 accumulation; the FP16 rounding point is part of its arithmetic contract.",
+        ),
+        ("custom-metal-bf16-storage-fp32-compute", true) => (
+            "GPU conversion path",
+            "BF16 存储在 shader 中显式转换为 FP32 后乘法和累加；证明 bfloat pipeline 可执行，不证明原生 BF16 矩阵指令。",
+        ),
+        ("custom-metal-bf16-storage-fp32-compute", false) => (
+            "GPU conversion path",
+            "BF16 storage is explicitly converted to FP32 in the shader before multiply/accumulate. This proves an executable bfloat pipeline, not native BF16 matrix instructions.",
+        ),
+        ("cpu-reference-w8a16-decode-compute", true) => (
+            "CPU software reference",
+            "CPU 上逐元素 INT8 权重解码、FP16 activation 转 FP32 并累加的 reference；不是原生 INT8 算力。",
+        ),
+        ("cpu-reference-w8a16-decode-compute", false) => (
+            "CPU software reference",
+            "CPU reference that decodes INT8 weights, converts FP16 activations to FP32, and accumulates in FP32; it is not native INT8 compute.",
+        ),
+        ("custom-metal-w8a8-i32", true) => (
+            "Auditable integer GPU kernel",
+            "signed INT8 A/B、INT32 精确累加的自定义 Metal kernel；报告整数 operation rate，不声明特定 native dot 指令。",
+        ),
+        ("custom-metal-w8a8-i32", false) => (
+            "Auditable integer GPU kernel",
+            "Custom Metal kernel with signed INT8 A/B and exact INT32 accumulation. It reports integer operation rate without claiming a specific native dot instruction.",
+        ),
+        ("custom-metal-w4a16-fused", true) => (
+            "GPU decode-compute kernel",
+            "在使用点解码 packed INT4 权重，与 FP16 activation 相乘并以 FP32 累加；不是原生 INT4 TOPS。",
+        ),
+        ("custom-metal-w4a16-fused", false) => (
+            "GPU decode-compute kernel",
+            "Decodes packed INT4 weights at point of use, multiplies FP16 activations, and accumulates in FP32; it is not native INT4 TOPS.",
+        ),
+        ("custom-metal-ocp-mxfp4-fused", true) => (
+            "GPU decode-compute kernel",
+            "按 OCP MXFP4 E2M1/E8M0 格式软件解码并计算；不是 Apple GPU 原生 FP4/NVFP4 声明。",
+        ),
+        ("custom-metal-ocp-mxfp4-fused", false) => (
+            "GPU decode-compute kernel",
+            "Software-decodes and computes the OCP MXFP4 E2M1/E8M0 format; it is not a claim of native Apple GPU FP4/NVFP4.",
+        ),
+        ("custom-metal-ggml-iq2-xxs-fused", true) => (
+            "GPU decode-compute kernel",
+            "版本锁定 GGML IQ2_XXS 的码本/sign/scale 融合解码计算路径；不是原生 2-bit 算术。",
+        ),
+        ("custom-metal-ggml-iq2-xxs-fused", false) => (
+            "GPU decode-compute kernel",
+            "Pinned GGML IQ2_XXS fused codebook/sign/scale decode-compute path; it is not native 2-bit arithmetic.",
+        ),
+        ("custom-metal-ggml-iq3-xxs-fused", true) => (
+            "GPU decode-compute kernel",
+            "版本锁定 GGML IQ3_XXS 的码本/sign/scale 融合解码计算路径；不是原生 3-bit 算术。",
+        ),
+        ("custom-metal-ggml-iq3-xxs-fused", false) => (
+            "GPU decode-compute kernel",
+            "Pinned GGML IQ3_XXS fused codebook/sign/scale decode-compute path; it is not native 3-bit arithmetic.",
+        ),
+        ("cpu-streaming-reference", true) => (
+            "CPU memory path",
+            "同步 CPU read/write/copy 循环，以显式算法字节计数，作为 host-memory software baseline。",
+        ),
+        ("cpu-streaming-reference", false) => (
+            "CPU memory path",
+            "Synchronous CPU read/write/copy loop with explicit algorithmic byte counting, used as a host-memory software baseline.",
+        ),
+        ("custom-metal-stream-read", true) => (
+            "GPU memory kernel",
+            "读取每个 u64 并生成可验证 checksum 的 Metal compute kernel。",
+        ),
+        ("custom-metal-stream-read", false) => (
+            "GPU memory kernel",
+            "Metal compute kernel that reads every u64 and produces a verifiable checksum.",
+        ),
+        ("custom-metal-stream-write", true) => (
+            "GPU memory kernel",
+            "写入变化 pattern 并在计时后验证 sentinel 的 Metal compute kernel。",
+        ),
+        ("custom-metal-stream-write", false) => (
+            "GPU memory kernel",
+            "Metal compute kernel that writes a changing pattern and validates sentinels after timing.",
+        ),
+        ("metal-blit-copy", true) => (
+            "GPU blit path",
+            "通过 Metal blit encoder 执行 shared-buffer copy；计数一次源读取和一次目标写入。",
+        ),
+        ("metal-blit-copy", false) => (
+            "GPU blit path",
+            "Shared-buffer copy through a Metal blit encoder, counting one source read and one destination write.",
+        ),
+        ("cpu-w4a16-decode-reference", true) => (
+            "CPU decode reference",
+            "将 packed signed INT4 与 group scale 解码到预分配 FP32 输出。",
+        ),
+        ("cpu-w4a16-decode-reference", false) => (
+            "CPU decode reference",
+            "Decodes packed signed INT4 and group scales into preallocated FP32 output.",
+        ),
+        ("cpu-ocp-mxfp4-decode-reference", true) => (
+            "CPU decode reference",
+            "将 OCP MXFP4 E2M1 元素和 E8M0 scale 解码到 FP32。",
+        ),
+        ("cpu-ocp-mxfp4-decode-reference", false) => (
+            "CPU decode reference",
+            "Decodes OCP MXFP4 E2M1 elements and E8M0 scales into FP32.",
+        ),
+        ("cpu-ggml-iq2-xxs-decode-reference", true) => (
+            "CPU decode reference",
+            "版本锁定 GGML IQ2_XXS block 的 CPU 码本/sign/scale 解码。",
+        ),
+        ("cpu-ggml-iq2-xxs-decode-reference", false) => (
+            "CPU decode reference",
+            "CPU codebook/sign/scale decode of the pinned GGML IQ2_XXS block format.",
+        ),
+        ("cpu-ggml-iq3-xxs-decode-reference", true) => (
+            "CPU decode reference",
+            "版本锁定 GGML IQ3_XXS block 的 CPU 码本/sign/scale 解码。",
+        ),
+        ("cpu-ggml-iq3-xxs-decode-reference", false) => (
+            "CPU decode reference",
+            "CPU codebook/sign/scale decode of the pinned GGML IQ3_XXS block format.",
+        ),
+        ("cpu-reference-end-to-end", true) => (
+            "CPU allocation-to-result",
+            "每个样本包含新 A/B/C 分配、确定性输入生成、同步 scalar GEMM 和输出消费；用于完整 CPU 调用范围。",
+        ),
+        ("cpu-reference-end-to-end", false) => (
+            "CPU allocation-to-result",
+            "Each sample includes fresh A/B/C allocation, deterministic input generation, synchronous scalar GEMM, and output consumption for a complete CPU invocation scope.",
+        ),
+        ("custom-metal-fp32-end-to-end", true) => (
+            "GPU allocation-to-result",
+            "每个样本包含 fresh host/shared resources、population、custom Metal FP32 执行、同步、readback 和消费。",
+        ),
+        ("custom-metal-fp32-end-to-end", false) => (
+            "GPU allocation-to-result",
+            "Each sample includes fresh host/shared resources, population, custom Metal FP32 execution, synchronization, readback, and consumption.",
+        ),
+        (_, true) => (
+            "其他",
+            "该后端的完整结构化语义保存在对应 raw JSON 的 `backend` 对象中。",
+        ),
+        (_, false) => (
+            "Other",
+            "The backend's complete structured semantics are stored in the corresponding raw JSON `backend` object.",
+        ),
     }
 }
 
