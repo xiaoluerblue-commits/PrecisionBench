@@ -20,7 +20,8 @@ PrecisionBench 测量 Apple Silicon 上不同数值存储格式与实际执行�
 - `decode`：packed/码本/微缩放格式的解码；
 - `decode-gemm`：融合解码与矩阵乘法，代表量化推理内核；
 - `bandwidth`：独立的 streaming read/write/copy；
-- `end-to-end`：显式包含分配、量化、传输、调度和同步的场景。
+- `end-to-end`：显式声明分配、量化、传输、调度和同步各自为 included、
+  excluded 或 not applicable 的场景；具体场景不必包含所有组成项。
 
 GEMM backend 必须在 descriptor 中显式声明 workload kind、operation semantics 与
 operation-rate unit，报告层不得根据 backend 名称、datatype 字符串或是否存在
@@ -69,7 +70,8 @@ CPU streaming reference 对每轮显式算法流量计数：read/write 为一个
 
 ### 4.2 CPU
 
-使用单调时钟测量同步函数调用。未来的 Accelerate backend 同时记录线程设置和 QoS。不得声称系统库内部必然使用 AMX。
+使用单调时钟测量同步函数调用。Accelerate 报告记录公开可观察的调用线程 QoS；
+内部线程数保持 unknown，控制状态记录为 uncontrolled。不得声称系统库内部必然使用 AMX。
 
 普通报告的 `hardware.execution_context` 在报告组装时 best-effort 记录当前 system power
 source 与 Low Power Mode。每项 observation 均包含 `status/value/source/reason`；查询

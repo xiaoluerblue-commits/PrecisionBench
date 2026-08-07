@@ -23,8 +23,8 @@ build is only compile evidence.
 
 At this baseline the portable suite contains 79 passing Rust tests and the offline
 archive verifier contains 5 passing Python tests. Those counts
-is evidence for the locally exercised contracts only; it is not Apple execution
-evidence and does not close a platform gate.
+are evidence for the locally exercised contracts only; they are not Apple execution
+evidence and do not close a platform gate.
 `scripts/verify_macos_archives.py` independently revalidates a candidate archive
 pair instead of trusting manifest status, but the verifier itself is likewise
 not hardware evidence and cannot replace producing those two archives.
@@ -56,7 +56,8 @@ Status: **Apple compile-only; real-device unverified**.
   test exist; the Apple code compiles for `aarch64-apple-darwin`.
 - Missing platform evidence: no archived M1/M2 odd + 4096 run and no archived
   M3/M4 odd + 4096 run. The roadmap completion condition is therefore not met.
-- DESIGN drift/gap: Accelerate thread settings and QoS are not recorded. The
+- Execution context: schema v8 records calling-thread pthread QoS while preserving
+  the internal worker count as unknown and thread control as uncontrolled. The
   implementation correctly avoids calling the result direct AMX performance.
 
 ### Phase 1B — Apple GPU standard precision
@@ -75,7 +76,8 @@ Status: **Apple compile-only; real-device unverified; partially evidence-gated**
 Wall timing waits for completion and device timestamps are captured when the API
 returns valid values. Actual timestamp availability and correctness have not been
 confirmed on a real device. The phase is not complete because its platform gate
-is absent and the roadmap intentionally defers MPS FP16.
+is absent. MPS FP16 remains evidence-gated/deferred but is not a completion
+condition for this phase.
 
 ### Phase 2A — experiment control
 
@@ -165,16 +167,16 @@ remaining variants and MLX evidence-gated**.
 - NVFP4 is not implemented or claimed. The implemented format is specifically
   OCP MXFP4, not a generic FP4/native path.
 
-Phase 4's no-ambiguous-name/no-native-TOPS semantic gate is met. Its broad
-roadmap scope is not fully complete because Metal lacks platform evidence and
-the explicitly optional MLX path remains unavailable.
+Phase 4's no-ambiguous-name/no-native-TOPS semantic gate is met. Its roadmap
+scope is not fully complete because Metal lacks platform evidence. The optional
+MLX path remains evidence-gated and is not a phase completion condition.
 
 ## Cross-cutting DESIGN contract audit
 
 ### Satisfied with local evidence
 
 - Workload kinds are separated: GEMM, decode, fused decode-GEMM descriptors,
-  bandwidth, and CPU end-to-end.
+  bandwidth, and CPU/Metal end-to-end.
 - Algorithmic/equivalent operation rates are not presented as native low-bit
   hardware TOPS.
 - GPU code synchronizes command buffers; wall and optional device samples are
@@ -200,7 +202,7 @@ the explicitly optional MLX path remains unavailable.
   reason; Accelerate additionally records calling-thread pthread QoS and does
   not invent internal worker information.
 
-### Incomplete or contradictory against DESIGN
+### Remaining qualification and product deferrals
 
 1. **No repository real-device evidence.** The validation protocol exists, but
    neither required hardware-class full manifest is present or linked from a
@@ -221,15 +223,15 @@ the explicitly optional MLX path remains unavailable.
 5. **Metal end-to-end lacks real-device evidence.** The FP32 implementation includes
    fresh host/shared resources, explicit resource population, synchronized execution,
    host readback copy and consumption, but remains Apple compile-only.
-6. **Default ranking is not a completed product surface.** Compatibility and
+6. **Default ranking remains a non-blocking product deferral.** Compatibility and
    compare protections exist, but the project does not yet publish a default
    cross-format ranking—which is appropriate while Apple platform gates remain
    open.
 
 ## Exact evidence required to close the remaining roadmap
 
-The following list is exhaustive for the repository state containing this audit; implementation is not a
-substitute for any listed evidence:
+The following list is exhaustive for closing the current roadmap's remaining
+platform evidence gates; implementation is not a substitute for any listed evidence:
 
 1. Retain one successful manifest-protocol-v2 `full` archive from an M1/M2 Mac
    and one from an M3/M4 Mac. Each archive must contain all 32 cases,
@@ -258,10 +260,12 @@ substitute for any listed evidence:
    Accelerate calling-thread QoS evidence. Unknown is honest and accepted by the
    schema, but differing or uncontrolled observations limit comparability and
    must not be rewritten as controlled conditions.
-8. Keep MPS FP16, native BF16 matrix arithmetic, executable MLX, NVFP4, and
-   unpinned IQ variants unsupported/deferred unless separate API, ABI, arithmetic
-   instruction-path, correctness, and real-device evidence is added. These are
-   evidence-gated capabilities, not implicit claims closed by the 32-case gate.
+
+The following capabilities remain deliberately unsupported/deferred but do not
+block closure of the current roadmap: MPS FP16, native BF16 matrix arithmetic,
+executable MLX, NVFP4, and unpinned IQ variants. Enabling any of them requires
+separate API, ABI, arithmetic instruction-path, correctness, and real-device
+evidence; the 32-case gate creates no implicit claim for them.
 
 Until these items are closed, PrecisionBench is a substantial locally verified
 benchmark implementation with compile-checked Apple backends—not a completed,

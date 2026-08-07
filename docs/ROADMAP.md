@@ -36,7 +36,7 @@ versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；uns
 - 非 macOS 返回结构化 unsupported，不静默冒充；
 - 通用矩阵数据与 FP64 抽样 reference 验证。
 
-完成条件：M1 及 M3/M4 至少各一台机器通过奇数维度正确性与 4096 方阵 smoke test，并记录 macOS 版本。不得将其直接命名为 AMX benchmark。
+完成条件：M1/M2 与 M3/M4 两类机器至少各一台通过奇数维度正确性与 4096 方阵 smoke test，并记录 macOS 版本。不得将其直接命名为 AMX benchmark。
 
 ## Phase 1B — Apple GPU 标准精度（部分代码完成，待 Mac 验证）
 
