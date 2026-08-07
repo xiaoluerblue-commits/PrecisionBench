@@ -8,11 +8,11 @@ kernel void stream_read_u64(
     constant ulong &count [[buffer(3)]],
     constant ulong &unused_sequence [[buffer(4)]],
     uint id [[thread_position_in_grid]],
-    uint3 grid_size [[threads_per_grid]]) {
+    uint grid_size [[threads_per_grid]]) {
     (void)unused_destination;
     (void)unused_sequence;
     ulong sum = 0;
-    for (ulong index = id; index < count; index += grid_size.x) {
+    for (ulong index = id; index < count; index += grid_size) {
         sum += source[index];
     }
     checksums[id] = sum;
@@ -24,9 +24,9 @@ kernel void stream_write_u64(
     constant ulong &count [[buffer(3)]],
     constant ulong &sequence [[buffer(4)]],
     uint id [[thread_position_in_grid]],
-    uint3 grid_size [[threads_per_grid]]) {
+    uint grid_size [[threads_per_grid]]) {
     (void)unused_source;
-    for (ulong index = id; index < count; index += grid_size.x) {
+    for (ulong index = id; index < count; index += grid_size) {
         destination[index] = sequence ^ (index * 0x9e3779b97f4a7c15ul);
     }
 }

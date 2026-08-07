@@ -167,7 +167,7 @@ impl StreamingBackend for StreamingMetal {
                 }
             },
             timing_scope: "synchronized wall; command-buffer device time separately",
-            traffic_scope: "explicit source-read plus destination-write bytes; not counter DRAM traffic",
+            traffic_scope: "explicit source-read plus destination-write bytes; not hardware-counter DRAM traffic",
         }
     }
 }

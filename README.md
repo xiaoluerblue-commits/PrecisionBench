@@ -4,8 +4,9 @@ PrecisionBench 是一个面向 Apple Silicon 的数值精度与量化算子基�
 
 项目当前提供可移植 CPU reference、CPU W8A16、Accelerate SGEMM、MPS FP32，以及
 可审计的标准精度和 W8A8/W4A16/MXFP4/pinned IQ2_XXS/IQ3_XXS 自定义 Metal
-路径。所有 Apple-only 路径目前只有 Apple target 编译证据，仍需真实 Apple Silicon
-验收；Metal kernel 是研究基线，不代表 MPS、原生低比特指令或 Apple GPU 峰值。逐项
+路径。当前 working tree 已在 Apple M3 Pro 上通过 manifest protocol v2 的 32-case
+`full` 实机测试；发布级 platform gate 仍需在干净且相同的 revision 上保留 M3/M4 与
+M1/M2 两类归档。Metal kernel 是研究基线，不代表 MPS、原生低比特指令或 Apple GPU 峰值。逐项
 完成度和证据边界见 [完成审计](docs/COMPLETION_AUDIT.md)。
 
 ## 快速开始
@@ -43,7 +44,9 @@ full profile 还会运行并归档标准浮点 Metal 的计时外 odd-shape NaN/
 这组严格正确性门禁失败时直接使整份归档失败。
 当前 manifest protocol v2 的 full profile 固定为 32 个 case，并强制普通报告使用
 schema v8、保存非空原始 wall samples、结构化 validation 与 best-effort execution context。仓库尚无两类
-机器的 successful full 归档，因此这些 Apple 路径仍是 compile-only/unverified。
+机器的可配对、发布级 successful full 归档，因此双硬件类 platform gate 仍未关闭。
+2026-08-07 的本地 M3 Pro working-tree 运行已 32/32 通过，但因包含待提交修复，不能替代
+干净 revision 上的最终归档。
 
 最小的跨平台 end-to-end 场景与 kernel-only GEMM 分开运行：
 
@@ -70,7 +73,8 @@ cargo run --release -- end-to-end --backend metal-fp32 \
 每轮从 fresh host/shared A/B/C resource 开始，包含 shared-resource population、
 encode/submit/wait、readback copy 与输出消费；pipeline compilation、deallocation 和
 validation 在计时外。wall samples 与可获得的 command-buffer device samples 分开保存，
-后者必须全有或全无且逐轮对齐。该实现仅有 Apple target 编译证据，尚无实机归档；
+后者必须全有或全无且逐轮对齐。该实现已在上述 M3 Pro full gate 中通过 odd-shape
+实机验证；仍需干净 revision 的双硬件类归档关闭发布门禁。
 它也不把 unified-memory shared resource 描述为 PCIe/DMA 或物理内存带宽。
 
 导出机器可读报告：
@@ -288,25 +292,25 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | 预热、原始样本、稳健统计 | 已实现 |
 | 抽样结果正确性校验 | 已实现 |
 | JSON/CSV 导出、bandwidth/GEMM PNG 派生图与严格 GEMM compare | 已实现 |
-| Accelerate FP32 SGEMM | 已实现（需在 macOS 验证） |
-| 自定义 Metal FP32（运行时 shader） | 已实现（需在 macOS 实机验证） |
-| 自定义 Metal FP16/FP32 accumulator | 已实现（需在 macOS 实机验证） |
-| 融合 Metal W4A16 decode-GEMM | 已实现（需在 macOS 实机验证） |
-| Metal W8A8/INT32 exact GEMM | 已实现（需在 macOS 实机验证） |
-| 融合 Metal OCP MXFP4 decode-GEMM | 已实现（需在 macOS 实机验证） |
-| 融合 Metal pinned GGML IQ2_XXS decode-GEMM | 已实现（需在 macOS 实机验证） |
-| 融合 Metal pinned GGML IQ3_XXS decode-GEMM | 已实现（需在 macOS 实机验证） |
-| MPS FP32 system-library baseline | 已实现（需在 macOS 实机验证） |
-| BF16 storage / FP32 compute | custom Metal conversion path 已实现，需 MSL 3.1 runtime probe，待实机验证 |
+| Accelerate FP32 SGEMM | 已在 M3 Pro full gate 验证；M1/M2 与发布归档待补 |
+| 自定义 Metal FP32（运行时 shader） | 已在 M3 Pro full gate 验证；双硬件类门禁待完成 |
+| 自定义 Metal FP16/FP32 accumulator | 已在 M3 Pro full gate 验证；双硬件类门禁待完成 |
+| 融合 Metal W4A16 decode-GEMM | 已在 M3 Pro full gate 验证；软件 decode-compute |
+| Metal W8A8/INT32 exact GEMM | 已在 M3 Pro full gate 验证；不声明具体 native dot 指令 |
+| 融合 Metal OCP MXFP4 decode-GEMM | 已在 M3 Pro full gate 验证；软件 decode-compute |
+| 融合 Metal pinned GGML IQ2_XXS decode-GEMM | 已在 M3 Pro full gate 验证；软件 decode-compute |
+| 融合 Metal pinned GGML IQ3_XXS decode-GEMM | 已在 M3 Pro full gate 验证；软件 decode-compute |
+| MPS FP32 system-library baseline | 已在 M3 Pro full gate 验证；双硬件类门禁待完成 |
+| BF16 storage / FP32 compute | M3 Pro 上 MSL 3.1 probe 与 full gate 通过；native matrix arithmetic 仍为 unknown |
 | 其他 GGUF IQ GPU kernel | 规范锁定前不实现 |
 | CPU streaming read/write/copy reference | 已实现 |
-| Metal streaming read/write/copy | 已实现（需在 macOS 实机验证） |
+| Metal streaming read/write/copy | 已在 M3 Pro full gate 验证；报告 counted traffic，不是物理 DRAM 带宽 |
 | CPU W4A16 / OCP MXFP4 / GGML IQ2_XXS / IQ3_XXS decode-only | 已实现 |
 | CPU W8A16 storage-decode-compute GEMM backend | 已实现 |
 | 跨平台 CPU allocation-to-result end-to-end GEMM | 已实现 |
-| Metal FP32 fresh-resource-to-result end-to-end GEMM | 已实现（Apple compile-only，待两类 Mac 实机验证） |
+| Metal FP32 fresh-resource-to-result end-to-end GEMM | 已在 M3 Pro odd-shape 实机验证；双硬件类门禁待完成 |
 | schema v8 execution context（供电/LPM、Accelerate 调用线程 QoS） | 已实现（best-effort；unknown 不推断） |
-| manifest protocol v2 full gate | 32-case 协议已实现；尚无 M1/M2 与 M3/M4 successful 归档 |
+| manifest protocol v2 full gate | M3 Pro working tree 32/32 通过；仍需干净同 revision 的 M3/M4 与 M1/M2 发布归档 |
 
 ## 可复现性
 

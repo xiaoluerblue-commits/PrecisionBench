@@ -39,7 +39,9 @@ kernel void gemm_fp16_fp32_accumulate(
     float sum = 0.0f;
     for (uint p = 0; p < dims.k; ++p) {
         // The product is explicitly rounded as FP16 before FP32 accumulation.
-        const half product = a[row * dims.k + p] * b[p * dims.n + column];
+        // Volatile is intentional: the FP16 rounding point is part of this
+        // backend's arithmetic contract and must not be promoted or fused.
+        volatile half product = a[row * dims.k + p] * b[p * dims.n + column];
         sum += float(product);
     }
     c[row * dims.n + column] = sum;

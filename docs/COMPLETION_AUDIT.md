@@ -10,19 +10,21 @@ an implementation merely because it cross-compiles for an Apple target.
 |---|---|
 | implemented + local verified | Portable code is exercised by local unit/integration/release smoke tests. |
 | Apple compile-only | macOS code is present and `aarch64-apple-darwin` compilation succeeds, but no kernel was executed by this audit environment. |
+| M3 Pro working-tree verified | The 32-case protocol-v2 full gate executed successfully on the local M3 Pro, but a dirty working tree prevents treating it as a release archive. |
 | real-device unverified | The repository contains no successful versioned `full` archive from the required Apple Silicon classes. |
 | evidence-gated unsupported | The project deliberately refuses a claim/API path until its semantic, ABI, or instruction-path evidence exists. |
 | incomplete | A DESIGN requirement or roadmap completion condition lacks implementation or sufficient evidence. |
 
 `scripts/validate_macos.py` and `docs/MACOS_VALIDATION.md` define a 32-case
-`full` platform gate (manifest protocol v2), but no retained/release-linked
-successful M1/M2 and M3/M4 full archives exist at this revision. Consequently
-Accelerate, MPS, every custom Metal kernel, Metal timestamps, Metal bandwidth,
-and Metal end-to-end remain real-device unverified. A successful Apple target
-build is only compile evidence.
+`full` platform gate (manifest protocol v2). On 2026-08-07 the current working
+tree passed all 32 cases on an Apple M3 Pro under AC power with Low Power Mode
+off, including complete Metal device timestamps. This is real-device functional
+evidence, but the archive records a dirty tree because the run includes fixes
+found during this audit. No retained/release-linked clean M1/M2 plus M3/M4 pair
+exists at this revision, so the overall platform gate remains incomplete.
 
-At this baseline the portable suite contains 79 passing Rust tests and the offline
-archive verifier contains 5 passing Python tests. Those counts
+At this baseline the portable suite contains 82 passing Rust tests and the offline
+archive verifier contains 10 passing Python tests. Those counts
 are evidence for the locally exercised contracts only; they are not Apple execution
 evidence and do not close a platform gate.
 `scripts/verify_macos_archives.py` independently revalidates a candidate archive
@@ -47,36 +49,37 @@ backend platform gate.
 
 ### Phase 1A — Accelerate FP32
 
-Status: **Apple compile-only; real-device unverified**.
+Status: **M3 Pro working-tree verified; clean dual-class platform gate incomplete**.
 
 - Requirement → implementation: `src/backend/accelerate.rs` links CBLAS SGEMM;
   backend selection and non-macOS structured unsupported are in
   `src/backend/mod.rs`.
 - Correctness evidence: shared FP64 sampled oracle and odd-dimension macOS unit
   test exist; the Apple code compiles for `aarch64-apple-darwin`.
-- Missing platform evidence: no archived M1/M2 odd + 4096 run and no archived
-  M3/M4 odd + 4096 run. The roadmap completion condition is therefore not met.
+- Platform evidence: the M3 Pro odd + 4096 cases passed in the 32-case working-tree
+  archive. A clean M3/M4 release archive and the required M1/M2 archive are still
+  missing, so the roadmap completion condition is not met.
 - Execution context: schema v8 records calling-thread pthread QoS while preserving
   the internal worker count as unknown and thread control as uncontrolled. The
   implementation correctly avoids calling the result direct AMX performance.
 
 ### Phase 1B — Apple GPU standard precision
 
-Status: **Apple compile-only; real-device unverified; partially evidence-gated**.
+Status: **M3 Pro working-tree verified; dual-class gate incomplete; partially evidence-gated**.
 
 | Path | Code evidence | Semantic/correctness evidence | Platform/evidence status |
 |---|---|---|---|
-| MPS FP32 | `src/backend/mps.rs` | row-stride handling, FP32 oracle, synchronized command buffer | real-device unverified |
-| custom Metal FP32 | `src/backend/metal.rs`, `shaders/gemm_fp32.metal` | odd non-tile and deterministic special-value test code, FP32 descriptor | special test Apple compile-only; real-device unverified |
-| custom FP16 | same files | FP16 product rounding/FP32 accumulation plus special-value test code are explicit | special test Apple compile-only; real-device unverified |
-| BF16 storage → FP32 compute | `src/backend/metal.rs`, BF16 shader and capability probe | BF16-rounded conversion oracle and special-value test code; descriptor says conversion/emulated | runtime support and tests real-device unverified |
+| MPS FP32 | `src/backend/mps.rs` | row-stride handling, FP32 oracle, synchronized command buffer | M3 Pro odd + 4096 passed |
+| custom Metal FP32 | `src/backend/metal.rs`, `shaders/gemm_fp32.metal` | odd non-tile and deterministic special-value test code, FP32 descriptor | M3 Pro odd + 4096 + special values passed |
+| custom FP16 | same files | explicit FP16 product rounding/FP32 accumulation and special-value tests | M3 Pro odd + 4096 + special values passed |
+| BF16 storage → FP32 compute | `src/backend/metal.rs`, BF16 shader and capability probe | BF16-rounded conversion oracle; descriptor says conversion/emulated | M3 Pro runtime probe, odd + 4096 + special values passed |
 | MPS FP16 | none | accumulator semantics are not exposed by the selected public API | evidence-gated unsupported/deferred |
 | native BF16 matrix arithmetic | none claimed | capability record remains `unknown` | evidence-gated; not implemented |
 
 Wall timing waits for completion and device timestamps are captured when the API
-returns valid values. Actual timestamp availability and correctness have not been
-confirmed on a real device. The phase is not complete because its platform gate
-is absent. MPS FP16 remains evidence-gated/deferred but is not a completion
+returns valid values. The M3 Pro reports contained complete aligned timestamps.
+The phase is not complete because the clean dual-class platform gate is absent.
+MPS FP16 remains evidence-gated/deferred but is not a completion
 condition for this phase.
 
 ### Phase 2A — experiment control
@@ -98,13 +101,13 @@ portable orchestration completion condition is met.
 
 ### Phase 2B — bandwidth and plots
 
-Status: **CPU implemented + local verified; Metal compile-only and real-device unverified**.
+Status: **CPU local verified; Metal M3 Pro working-tree verified; dual-class gate incomplete**.
 
 - CPU read/write/copy counted-traffic paths and byte rounding are implemented in
   `src/bandwidth.rs` and tested.
 - Metal compute read/write and blit copy are in
   `src/backend/metal_bandwidth.rs`; synchronization, sentinel/checksum validation
-  and device-time plumbing exist, but have no real-device archive.
+  and device-time plumbing passed read/write/copy validation on the M3 Pro.
 - Bandwidth PNG uses per-sample counted GB/s and is tested headlessly.
 - Reports call this counted algorithm traffic, not physical DRAM bandwidth.
 
@@ -113,8 +116,7 @@ gate, so the phase as an Apple bandwidth deliverable is not fully complete.
 
 ### Phase 2C — minimum end-to-end scenario
 
-Status: **CPU scenario implemented + local verified; Metal FP32 implemented + compile-only,
-real-device unverified**.
+Status: **CPU local verified; Metal FP32 M3 Pro odd-shape working-tree verified**.
 
 `src/end_to_end.rs` includes fresh A/B/C allocation, deterministic input
 generation, synchronous CPU GEMM and output consumption per sample; it has a
@@ -127,19 +129,19 @@ population, encode/submit/wait, output readback copy and consumption. Pipeline c
 deallocation and validation are excluded. Reports distinguish synchronized wall samples from
 all-or-none aligned command-buffer device samples and avoid discrete-GPU or bandwidth claims.
 Linux verifies structured unsupported and Apple cross-compilation verifies the API surface;
-the odd-shape real-device protocol case remains required for the platform gate.
+the odd-shape protocol case passed on M3 Pro; a clean dual-class archive pair remains required.
 
 ### Phase 3 — INT8 and W4A16
 
-Status: **CPU contracts implemented + local verified; Metal compile-only and
-real-device unverified; phase completion gate not met**.
+Status: **CPU contracts local verified; Metal M3 Pro working-tree verified;
+phase completion gate not met**.
 
 | Requirement/path | Evidence | Status |
 |---|---|---|
-| exact W8A8/INT32 | `src/format/int8.rs`, `src/backend/metal_w8a8.rs` | CPU oracle locally verified; Metal real-device unverified |
+| exact W8A8/INT32 | `src/format/int8.rs`, `src/backend/metal_w8a8.rs` | CPU oracle local; M3 Pro odd + 4096 passed |
 | W8A16 storage decode | `src/backend/cpu_w8a16.rs`, format contract/tests | implemented + local verified |
 | W4A16 pack/dequant | `src/format/int4.rs` | implemented + local verified, including boundaries/non-finite rejection |
-| fused W4A16 | `src/backend/metal_w4a16.rs` and shader | Apple compile-only; real-device unverified |
+| fused W4A16 | `src/backend/metal_w4a16.rs` and shader | M3 Pro odd + 4096 passed |
 | descriptor fields | report quantization descriptor includes group size, scale and zero point | locally schema-tested |
 
 Odd/small reference tests exist. The required sampled large-matrix and real
@@ -148,17 +150,17 @@ plan. Therefore the Phase 3 completion condition must not be marked passed.
 
 ### Phase 4 — standardized low-bit formats
 
-Status: **format/CPU decode implemented + local verified; fused Metal compile-only;
+Status: **format/CPU decode local verified; fused Metal M3 Pro working-tree verified;
 remaining variants and MLX evidence-gated**.
 
 - OCP MXFP4 v1.0 layout, conversion policy, CPU decode and fused Metal path are
-  implemented with exact format tests. Metal execution is real-device unverified.
+  implemented with exact format tests. Metal odd + 4096 execution passed on M3 Pro.
 - GGML IQ2_XXS and IQ3_XXS are pinned to llama.cpp commit
   `c8e03ce8122b7af76f836d53efde6df1ce5ec437`; block layouts, copied-table
   fingerprints, upstream-generated offline vectors, multi-block CPU decode and
   decode-only measurements are locally verified.
 - IQ2_XXS/IQ3_XXS fused Metal kernels preserve complete blocks, decode at point
-  of use and avoid a GPU dequantized-weight buffer. They are Apple compile-only.
+  of use and avoid a GPU dequantized-weight buffer. Both passed odd + 4096 on M3 Pro.
 - IQ2_XS, IQ3_S and any other IQ variants remain structured unsupported until
   separately pinned. This is correct evidence gating, not completion.
 - MLX v0.32.0 has no stable C ABI used here. `--backend mlx` is deliberately
@@ -168,7 +170,7 @@ remaining variants and MLX evidence-gated**.
   OCP MXFP4, not a generic FP4/native path.
 
 Phase 4's no-ambiguous-name/no-native-TOPS semantic gate is met. Its roadmap
-scope is not fully complete because Metal lacks platform evidence. The optional
+scope is not fully complete because the clean dual-class platform evidence is absent. The optional
 MLX path remains evidence-gated and is not a phase completion condition.
 
 ## Cross-cutting DESIGN contract audit
@@ -195,8 +197,8 @@ MLX path remains evidence-gated and is not a phase completion condition.
   and preparation outside timing; every warm-up and wall sample covers
   `execute` plus `synchronize`; validation follows all samples. CPU and GPU
   state machines reject duplicate/missing transitions, and a Metal command
-  buffer remains owned until synchronization. GPU lifecycle execution remains
-  real-device unverified.
+  buffer remains owned until synchronization. GPU lifecycle execution passed on
+  the M3 Pro; clean dual-class evidence remains incomplete.
 - Schema v8 execution context is implemented best-effort: ordinary reports
   preserve observed/unknown power source and Low Power Mode with source and
   reason; Accelerate additionally records calling-thread pthread QoS and does
@@ -204,15 +206,15 @@ MLX path remains evidence-gated and is not a phase completion condition.
 
 ### Remaining qualification and product deferrals
 
-1. **No repository real-device evidence.** The validation protocol exists, but
-   neither required hardware-class full manifest is present or linked from a
-   release record. No Apple phase passes the platform gate.
-2. **Special floating-value Apple execution evidence is incomplete.** DESIGN now
+1. **No release-grade archive pair.** The local M3 Pro working-tree archive passes,
+   but neither a clean M3/M4 archive nor the required same-revision M1/M2 archive
+   is linked from a release record. No Apple phase passes the full platform gate.
+2. **Special floating-value Apple execution evidence is single-class.** DESIGN now
    defines NaN, signed-zero, infinity and finite comparison policy; reusable
    validation, CPU FP32, FP16/BF16 conversion, and custom Metal odd-shape tests
    exist. CPU tests are locally verified; Metal tests are wired into the `full`
-   real-device protocol as a strict archived Cargo-test case, but remain only Apple
-   compile-checked and have no real-device execution archive. Special values are
+   real-device protocol as a strict archived Cargo-test case and passed on M3 Pro;
+   M1/M2 and clean release evidence remain absent. Special values are
    deliberately excluded from performance samples.
 3. **Accelerate execution-context evidence is best-effort.** Schema v8 records
    calling-thread pthread QoS and explicitly marks internal worker count unknown
@@ -220,9 +222,9 @@ MLX path remains evidence-gated and is not a phase completion condition.
 4. **Power state is best-effort rather than guaranteed.** Schema v8 ordinary reports
    query current power source and Low Power Mode with public `pmset` output and preserve
    unknown/source/reason. This does not lock power state during a run.
-5. **Metal end-to-end lacks real-device evidence.** The FP32 implementation includes
+5. **Metal end-to-end lacks dual-class release evidence.** The FP32 implementation includes
    fresh host/shared resources, explicit resource population, synchronized execution,
-   host readback copy and consumption, but remains Apple compile-only.
+   host readback copy and consumption, and its odd case passed on M3 Pro.
 6. **Default ranking remains a non-blocking product deferral.** Compatibility and
    compare protections exist, but the project does not yet publish a default
    cross-format ranking—which is appropriate while Apple platform gates remain

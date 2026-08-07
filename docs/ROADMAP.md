@@ -25,11 +25,11 @@ versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；uns
 - 抽样正确性验证；
 - JSON/CSV 报告与测试。
 - 显式 backend lifecycle：factory preparation、`execute`、`synchronize`、样本后 validation；
-  portable CPU 状态机已本地验证，Metal pending command-buffer 状态机已交叉编译，待 Mac 实机验证。
+  portable CPU 状态机已本地验证，Metal pending command-buffer 状态机已在 M3 Pro 实机验证。
 
 完成条件：release smoke test 可运行，统计有单元测试，报告明确标识 reference backend。
 
-## Phase 1A — Apple CPU 系统库（代码完成，待 Mac 验证）
+## Phase 1A — Apple CPU 系统库（M3 Pro 已验证，双硬件类门禁待完成）
 
 - Accelerate CBLAS FP32 SGEMM；
 - `auto/reference/accelerate` 显式后端选择；
@@ -38,20 +38,20 @@ versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；uns
 
 完成条件：M1/M2 与 M3/M4 两类机器至少各一台通过奇数维度正确性与 4096 方阵 smoke test，并记录 macOS 版本。不得将其直接命名为 AMX benchmark。
 
-## Phase 1B — Apple GPU 标准精度（部分代码完成，待 Mac 验证）
+## Phase 1B — Apple GPU 标准精度（M3 Pro 已验证，双硬件类门禁待完成）
 
-- MPS FP32 library baseline（已实现，待实机验证）；FP16 因公开 API 不暴露累加类型而暂缓；
-- Metal FP32 与 FP16/FP32 accumulator 可审计 kernel（已实现，运行时编译，待实机验证）；
-- synchronized wall time 与 command-buffer device time（已实现，待实机确认时间戳能力）；
+- MPS FP32 library baseline（M3 Pro 实机通过）；FP16 因公开 API 不暴露累加类型而暂缓；
+- Metal FP32 与 FP16/FP32 accumulator 可审计 kernel（M3 Pro 实机通过）；
+- synchronized wall time 与 command-buffer device time（M3 Pro 报告已确认完整时间戳）；
 - capability probing 和非整 tile 尺寸验证。
 - 标准 FP32、FP16 与 BF16 conversion 路径具有计时外零/极值/NaN/Inf policy 和
   确定性 odd-shape correctness tests（CPU 本地验证；Metal 测试已纳入 full 实机
-  严格门禁并归档日志，仍待两类机器执行）。
+  严格门禁并归档日志；M3 Pro 已通过，M1/M2 待执行）。
 
 BF16 storage/FP32 compute 路径已实现：后端创建时运行时编译 MSL 3.1 `bfloat`
 GEMM 并创建 pipeline，失败即 structured unsupported；shader 将 BF16 operand
 显式转换为 FP32 后执行 FP32 FMA/accumulation。它具备 BF16 round-to-nearest-even
-CPU oracle、奇数尺寸验证和 wall/device 双计时，但仍待 Apple Silicon 实机验证。
+CPU oracle、奇数尺寸验证和 wall/device 双计时，并已在 M3 Pro 实机通过。
 原生 BF16 矩阵算术保持 `unknown`，该结果不得标记为 native BF16 compute。详见
 [ADR 0002](adr/0002-bf16-capability-evidence.md)。
 
@@ -65,16 +65,16 @@ CPU oracle、奇数尺寸验证和 wall/device 双计时，但仍待 Apple Silic
 - 按严格兼容键分组的前后吞吐趋势与 10% 潜在热漂移信号；
 - 无公开温度来源时明确记录 `unknown`，不从吞吐反推温度。
 
-## Phase 2B — 独立带宽与图表（CPU/报告已验证，Metal 待实机）
+## Phase 2B — 独立带宽与图表（CPU/报告及 M3 Pro Metal 已验证）
 
-- 大工作集 Metal read/write compute workload 与 blit copy（已实现，待实机验证）；
+- 大工作集 Metal read/write compute workload 与 blit copy（M3 Pro 实机通过）；
 - CPU streaming read/write/copy reference（已实现，算法字节语义）；
 - suite 轮转顺序和热漂移检测；
 - bandwidth 逐样本 PNG 派生图表（已实现）。
 
 完成条件：带宽指标与 GEMM effective traffic 在 schema 和 UI 中完全分离。
 
-## Phase 2C — 最小 End-to-end 场景（CPU 已验证；Metal 代码完成、待实机）
+## Phase 2C — 最小 End-to-end 场景（CPU 与 M3 Pro Metal odd-shape 已验证）
 
 - 独立 `end-to-end-cpu-gemm` workload 与 compatibility key；
 - 每轮包含 A/B/C 分配、确定性 FP32 输入生成、同步 reference GEMM 和输出消费；
@@ -102,8 +102,8 @@ odd-shape protocol case 后才满足 platform gate。
 
 实现状态：W8A8/INT32 exact reference 与 custom Metal integer kernel、group-wise signed W4A16 reference 与 fused custom Metal
 decode-GEMM 已实现（packed nibble + per-column K-group FP32 scale + FP16
-activation + FP32 accumulation），尚待真实 Apple Silicon 验证。该路径明确标记为
-software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径均待真实 Apple Silicon 验证；W8A8 不声称特定 native dot 指令或硬件 TOPS。
+activation + FP32 accumulation），并已在 M3 Pro odd + 4096 case 验证。该路径明确标记为
+software decode-compute，不代表原生 INT4 TOPS。两条 Metal 路径仍待 M1/M2 与干净发布归档；W8A8 不声称特定 native dot 指令或硬件 TOPS。
 
 W8A16 CPU storage-decode-compute GEMM backend 已精确定义并实现：signed INT8
 row-major weight、per-column K-group FP32 scale、FP16 activation、FP32
@@ -124,8 +124,8 @@ compute/accumulation；量化与分配在正式样本外，保留 raw samples �
 依赖：Phase 3 的 pack/decode/fused kernel 测试框架。IQ 格式在选定并锁定规范版本前不进入代码。
 
 实现状态：OCP MXFP4 v1.0 fused Metal decode-GEMM 已实现，复用 E2M1/E8M0、
-block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双计时；尚待
-真实 Apple Silicon 验证。CPU decode-only CLI 已覆盖 W4A16 与 OCP MXFP4：
+block32、low-nibble-first CPU contract，并保留 synchronized wall/device 双计时；已在
+M3 Pro odd + 4096 case 验证。CPU decode-only CLI 已覆盖 W4A16 与 OCP MXFP4：
 量化和分配在计时外，解码写入预分配 FP32 输出，采用双停止条件并保存原始样本、
 encoded/metadata/output 字节语义及逐值 validation。GGML `IQ2_XXS` 与 `IQ3_XXS` CPU decode-only CLI/reference 已锁定到 llama.cpp
 commit `c8e03ce8122b7af76f836d53efde6df1ce5ec437`，并通过该上游实现生成的离线向量逐位
@@ -133,13 +133,14 @@ commit `c8e03ce8122b7af76f836d53efde6df1ce5ec437`，并通过该上游实现生�
 IQ2_XXS 与 IQ3_XXS fused custom Metal decode-GEMM 已实现：各自完整 grid 与共享 sign table 来自同一 CPU
 format contract 并作为 buffer 上传，权重按连续 KxN linear layout 存储，末块仅物理
 padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multiply、FP32 accumulation，不生成完整反量化权重，
-保留 synchronized wall/device 双计时，尚待真实 Apple Silicon 验证。MLX reference
+保留 synchronized wall/device 双计时，并已在 M3 Pro odd + 4096 case 验证。MLX reference
 仍未实现，其他 IQ variants 仍为 structured unsupported。
 
 ## 剩余验收批次
 
 1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 在 M1/M2 与 M3/M4
-   各收集一份 manifest protocol v2 的 32-case successful full 归档；当前仓库没有通过归档；
+   各收集一份干净、同 revision 的 manifest protocol v2 32-case successful full 归档；
+   当前 M3 Pro working tree 已 32/32 通过，但因包含待提交修复，不是最终发布归档；M1/M2 尚缺；
 2. **执行上下文归档复核**：schema v8 已 best-effort 记录每份普通报告的供电来源与 Low
    Power Mode，并为 Accelerate 记录调用线程 QoS、unknown 内部线程数与 uncontrolled
    控制状态；须在两类实机归档中复核 observation/source/reason，不得把 unknown 改写为受控；
@@ -155,5 +156,5 @@ GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validatio
 Backend/report/comparison key 已将 activation datatype 独立结构化；它不再埋于 compute
 文本，也不由 quantization activation bits 代替。
 逐阶段实现与证据状态见 [`COMPLETION_AUDIT.md`](COMPLETION_AUDIT.md)；“已实现”不等于通过 Apple 实机 platform gate。
-当前集成门禁为 79 项 Rust tests 与 5 项离线 verifier tests；这些数字只证明本地覆盖，
+当前集成门禁为 82 项 Rust tests 与 10 项离线 verifier tests；这些数字只证明本地覆盖，
 不替代上述 32-case 双硬件类实机归档。
