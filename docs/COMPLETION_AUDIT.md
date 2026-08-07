@@ -181,7 +181,8 @@ the explicitly optional MLX path remains unavailable.
 2. **Special floating-value Apple execution evidence is incomplete.** DESIGN now
    defines NaN, signed-zero, infinity and finite comparison policy; reusable
    validation, CPU FP32, FP16/BF16 conversion, and custom Metal odd-shape tests
-   exist. CPU tests are locally verified, while Metal tests are only Apple
+   exist. CPU tests are locally verified; Metal tests are wired into the `full`
+   real-device protocol as a strict archived Cargo-test case, but remain only Apple
    compile-checked and have no real-device execution archive. Special values are
    deliberately excluded from performance samples.
 3. **Backend lifecycle abstraction is narrower than DESIGN.** `GemmBackend`
@@ -210,8 +211,9 @@ the explicitly optional MLX path remains unavailable.
 2. Investigate every real-device failure before updating phase labels; confirm
    Metal runtime shader compilation, numerical validation, complete device-time
    vectors and 4096 smoke allocation/execution.
-3. Execute and archive the standard-float zero/extreme/special-value Metal tests
-   on both required Apple hardware classes; keep them outside performance samples.
+3. Run the `full` protocol on both required Apple hardware classes and retain the
+   strict standard-float zero/extreme/special-value Metal test logs; keep them
+   outside performance samples.
 4. Verify per-report power/QoS observations in the retained real-device archives;
    unknown observations remain valid evidence but limit controlled comparison.
 5. Specify GPU end-to-end upload/readback timing before implementation.

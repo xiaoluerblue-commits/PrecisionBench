@@ -31,6 +31,8 @@ python3 scripts/validate_macos.py --profile full
 得到非零退出码和 `incomplete-unsupported` 状态，不会伪装成通过；Linux dry-run 只
 检查 case matrix，明确记录 `platform_verified=false`。详见
 [实机验收协议](docs/MACOS_VALIDATION.md)。
+full profile 还会运行并归档标准浮点 Metal 的计时外 odd-shape NaN/Inf/零值/极值测试；
+这组严格正确性门禁失败时直接使整份归档失败。
 
 最小的跨平台 end-to-end 场景与 kernel-only GEMM 分开运行：
 
