@@ -181,6 +181,18 @@ FP32、FP16 storage/product 和 BF16-storage/FP32-compute 分别使用其已声�
 
 后端实现统一契约：能力查询、准备、执行、同步和验证。系统库与自定义 kernel 分开命名：
 
+- `create_backend` 与具体构造器是 capability/prepare 边界：成功返回表示输入、量化、
+  allocation、upload、library/pipeline 已准备好；不支持必须在这里返回 structured
+  `unsupported`，这些工作不进入 warm-up 或正式样本；
+- `execute` 只执行同步 CPU 工作，或编码、提交并持有一个 GPU command buffer；已有 pending
+  工作时再次调用必须报错；
+- `synchronize` 对 CPU 确认一次完整同步调用，对 GPU 等待并检查持有的 command buffer，
+  然后才允许读取 device timestamp；没有 pending 工作时必须报错；
+- runner 的每次 warm-up 和正式 wall 样本均按 `execute → synchronize` 调用，正式 wall
+  计时完整覆盖两者；全部正式样本结束后才调用 `validate`；
+- GPU `device_time_ms` 在提交新工作时清空，仅在成功同步后可用。JSON 中 wall/device raw
+  samples 仍是权威数据，统计摘要不替代原始样本。
+
 - Accelerate：优化 CPU library path，不直接等同 AMX；
 - MPS：系统 GPU library reference；
 - Metal：可审计的自定义 kernel；

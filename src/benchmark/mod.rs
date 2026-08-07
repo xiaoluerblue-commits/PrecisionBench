@@ -49,7 +49,7 @@ pub(crate) fn measure_gemm(args: GemmArgs) -> Result<BenchmarkReport> {
     let mut backend = create_backend(args.backend, shape, args.seed, args.group_size)?;
 
     for _ in 0..args.warmup {
-        backend.run()?;
+        execute_synchronized(backend.as_mut())?;
     }
 
     let mut samples_ms = Vec::with_capacity(args.min_runs.min(args.max_runs));
@@ -61,7 +61,7 @@ pub(crate) fn measure_gemm(args: GemmArgs) -> Result<BenchmarkReport> {
             break;
         }
         let started = Instant::now();
-        backend.run()?;
+        execute_synchronized(backend.as_mut())?;
         let elapsed = started.elapsed().as_secs_f64();
         accumulated_seconds += elapsed;
         samples_ms.push(elapsed * 1_000.0);
@@ -108,6 +108,11 @@ pub(crate) fn measure_gemm(args: GemmArgs) -> Result<BenchmarkReport> {
     );
 
     Ok(report)
+}
+
+fn execute_synchronized(backend: &mut dyn crate::backend::GemmBackend) -> Result<()> {
+    backend.execute()?;
+    backend.synchronize()
 }
 
 fn operation_count(shape: GemmShape) -> Result<u128> {

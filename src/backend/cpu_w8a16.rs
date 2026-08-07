@@ -1,7 +1,8 @@
 use half::f16;
 
 use super::{
-    BackendDescriptor, GemmBackend, GemmShape, QuantizationDescriptor, Validation, data::SplitMix64,
+    BackendDescriptor, GemmBackend, GemmShape, QuantizationDescriptor, SynchronousState,
+    Validation, data::SplitMix64,
 };
 use crate::{
     error::{Error, Result},
@@ -16,6 +17,7 @@ pub struct CpuW8A16 {
     activations: Vec<f16>,
     weights: W8A16Weights,
     output: Vec<f32>,
+    state: SynchronousState,
 }
 
 impl CpuW8A16 {
@@ -37,6 +39,7 @@ impl CpuW8A16 {
             activations,
             weights,
             output: vec![0.0; output_len],
+            state: SynchronousState::Ready,
         })
     }
 }
@@ -58,12 +61,17 @@ impl GemmBackend for CpuW8A16 {
         }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn execute(&mut self) -> Result<()> {
+        self.state.begin()?;
         self.weights
             .gemm_into(&self.activations, self.shape.m, &mut self.output)
             .map_err(format_error)?;
         std::hint::black_box(&self.output);
         Ok(())
+    }
+
+    fn synchronize(&mut self) -> Result<()> {
+        self.state.synchronize()
     }
 
     fn quantization(&self) -> Option<QuantizationDescriptor> {
@@ -144,7 +152,8 @@ mod tests {
     #[test]
     fn validates_full_odd_non_group_aligned_matrix() {
         let mut backend = CpuW8A16::new(GemmShape { m: 3, n: 5, k: 7 }, 42, 4).unwrap();
-        backend.run().unwrap();
+        backend.execute().unwrap();
+        backend.synchronize().unwrap();
         let validation = backend.validate().unwrap();
         assert_eq!(validation.checked_elements, 15);
         assert_eq!(backend.weights.scales().len(), 5 * 2);
