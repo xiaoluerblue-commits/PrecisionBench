@@ -278,6 +278,35 @@ semantics/unit 和完整 quantization identity 完全相同，且两侧 validati
 有效时才输出差值。不同 group size 也不兼容；bandwidth、decode、未知 schema 和不完整
 device timing 会被拒绝。
 
+多个同版本、同 profile 的 assessment 目录可以直接生成机器矩阵。输入顺序中的第一个
+目录默认作为 speedup baseline，也可以通过 `--baseline` 选择其他下标：
+
+```bash
+precision-bench compare-results \
+  results/m1-pro results/m3-pro results/m4-pro \
+  --output precisionbench-comparison
+```
+
+输出目录包含 `comparison.json`、长表形式的 `comparison.csv` 和便于人读的
+`summary.md`。聚合器要求所有输入使用相同 assessment schema、工具版本、profile、
+case 集合和结构化 case identity，并复核 raw schema-v8 wall samples；供电或 Low Power
+Mode execution context 不一致时拒绝比较。每台机器的公开标签只由实际探测的芯片名称和
+内存容量生成，不包含用户名或主机名。
+
+准备提交 GitHub 前，先生成经过检查的新目录，不要直接提交本地
+`precisionbench-results`：
+
+```bash
+precision-bench prepare-public-results \
+  precisionbench-results \
+  results/apple-m4-pro/48gb/0.1.0-standard
+```
+
+该命令只接受 assessment bundle，复核 raw reports，拒绝隐私字段、绝对路径和不安全的
+raw 路径，然后复制 `report.json`、`environment.json`、可选 `summary.md`、被引用的 raw
+reports，并生成 `metadata.json`。包含 `uname -a`、日志和本机 binary 路径的 full macOS
+validation archive 不属于这个公开流程，仍应先单独脱敏或作为受控 release evidence。
+
 - 浮点 dense GEMM 的 `GFLOP/s` 按逻辑工作量 `2 × M × N × K` 计算。
 - `dense-gemm` 仅表示输入已经是执行算子直接消费的矩阵格式；W8A8/INT32 exact
   integer GEMM 属于此类，单位为 `G integer op/s`，不称 FLOP/s。

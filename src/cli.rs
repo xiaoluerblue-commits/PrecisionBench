@@ -25,6 +25,10 @@ pub enum Command {
     Suite(SuiteArgs),
     /// Compare two compatible, validated versioned GEMM JSON reports.
     Compare(CompareArgs),
+    /// Compare multiple compatible assessment result directories.
+    CompareResults(CompareResultsArgs),
+    /// Validate and copy an assessment bundle into a public-safe directory.
+    PreparePublicResults(PreparePublicResultsArgs),
     /// Measure an explicitly scoped allocation-to-result GEMM scenario.
     EndToEnd(EndToEndArgs),
 }
@@ -106,6 +110,27 @@ pub struct CompareArgs {
     /// Also write the structured comparison to this JSON file.
     #[arg(long)]
     pub export_json: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct CompareResultsArgs {
+    /// Assessment directories containing report.json and raw reports.
+    #[arg(required = true, num_args = 2..)]
+    pub inputs: Vec<PathBuf>,
+    /// Directory receiving comparison.json, comparison.csv, and summary.md.
+    #[arg(long, default_value = "precisionbench-comparison")]
+    pub output: PathBuf,
+    /// Zero-based input index used as the speedup baseline.
+    #[arg(long, default_value_t = 0)]
+    pub baseline: usize,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct PreparePublicResultsArgs {
+    /// A PrecisionBench assessment directory.
+    pub input: PathBuf,
+    /// New directory receiving the validated public copy.
+    pub output: PathBuf,
 }
 
 #[derive(Clone, Debug, Args)]

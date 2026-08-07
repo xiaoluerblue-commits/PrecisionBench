@@ -251,3 +251,10 @@ samples 和有效 validation；device samples 如参与比较，必须两侧存�
 不兼容报告必须拒绝。
 
 任何排名必须只比较兼容的 workload、timing scope、backend 类别、compute/accumulator 类型与正确性状态。
+
+多机器 assessment 聚合只接受相同 assessment schema、工具版本、profile、完整 completed
+case 集合和结构化 case identity。聚合前必须重新读取每个 case 引用的 schema-v8 raw
+report，检查非空、有限、正 wall samples 及其数量，不得只信任 assessment 摘要。供电与
+Low Power Mode execution context 必须相容；机器标签只能由公开探测的芯片名称和内存容量
+派生。公开导出必须拒绝用户名、主机名、序列号、UUID、绝对本地路径和目录穿越路径，且
+不能把包含命令日志与本机路径的 validation archive 当作普通 assessment 自动发布。
