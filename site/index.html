@@ -38,29 +38,30 @@
 
     <section id="usage" class="section">
       <div class="section-heading"><span>01</span><h2 data-i18n="usage.title">开始使用</h2></div>
-      <div class="split">
-        <div><h3 data-i18n="usage.build">构建</h3><pre><code>cargo build --locked --release --all-features</code></pre></div>
-        <div><h3 data-i18n="usage.run">运行标准评估</h3><pre><code>./target/release/precision-bench assess \
+      <p class="section-intro" data-i18n="usage.intro">从 GitHub Releases 下载与你的系统和架构匹配的二进制。Apple Silicon Mac 选择 aarch64-apple-darwin。</p>
+      <div id="release-downloads" class="downloads" aria-live="polite"></div>
+      <div class="split usage-steps">
+        <div><h3 data-i18n="usage.install">下载并解压（Apple Silicon）</h3><pre><code id="install-command"></code></pre></div>
+        <div><h3 data-i18n="usage.run">运行标准评估</h3><pre><code id="run-command">./precision-bench assess \
   --profile standard \
   --output precisionbench-results</code></pre></div>
       </div>
-      <p class="note" data-i18n="usage.note">建议连接电源、关闭低电量模式，并在相同 PrecisionBench 版本下比较。</p>
+      <p class="note"><span data-i18n="usage.note">建议连接电源、关闭低电量模式，并在相同 PrecisionBench 版本下比较。</span> <a class="inline-link" href="https://github.com/kingfs/PrecisionBench#readme" data-i18n="usage.source">需要开发或审计时再从源码构建 ↗</a></p>
     </section>
 
     <section id="results" class="section results-section">
       <div class="section-heading"><span>02</span><h2 data-i18n="results.title">已提交设备</h2></div>
       <div class="result-controls">
         <label><span data-i18n="results.device">设备</span><select id="device-select"></select></label>
-        <label><span data-i18n="results.category">类别</span><select id="category-select"></select></label>
+        <label><span data-i18n="results.group">分组</span><select id="group-select"></select></label>
       </div>
       <div id="device-meta" class="device-meta" aria-live="polite"></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th data-i18n="table.case">测试</th><th data-i18n="table.path">执行路径</th><th data-i18n="table.type">类型</th><th data-i18n="table.size">规模</th><th data-i18n="table.rate">吞吐</th><th data-i18n="table.latency">Wall 中位延迟</th><th>CV</th><th data-i18n="table.samples">样本</th></tr></thead>
-          <tbody id="results-body"></tbody>
-        </table>
-      </div>
+      <div id="results-groups"></div>
       <p id="results-note" class="note"></p>
+      <div class="terminology">
+        <h3 data-i18n="terms.title">指标与名词解释</h3>
+        <dl id="terms-list"></dl>
+      </div>
     </section>
 
     <section id="contribute" class="section">

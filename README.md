@@ -1,6 +1,6 @@
 # PrecisionBench
 
-[GitHub Pages](https://kingfs.github.io/PrecisionBench/) 提供默认中文、可切换英文的项目使用
+[GitHub Pages](http://yongzhen.wang/PrecisionBench/) 提供默认中文、可切换英文的项目使用
 说明和已提交设备 benchmark 浏览页。页面数据只来自仓库 `results/` 下经过
 `prepare-public-results` 检查且明确带有 publication consent 的 assessment bundle。
 每次推送与 `Cargo.toml` 版本一致的 `v*` tag 时，release workflow 会重新构建并部署站点，
