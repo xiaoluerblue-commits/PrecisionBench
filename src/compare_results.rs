@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    cli::{CompareResultsArgs, PreparePublicResultsArgs},
+    cli::{CompareArgs, PreparePublicResultsArgs},
     error::{Error, Result},
 };
 
@@ -72,7 +72,7 @@ struct CaseIdentity {
 struct ComparisonOutput {
     schema_version: u32,
     assessment_schema_version: u32,
-    tool_version: String,
+    tool_versions: Vec<String>,
     profile: String,
     baseline_machine: String,
     machines: Vec<MachineOutput>,
@@ -82,6 +82,7 @@ struct ComparisonOutput {
 #[derive(Debug, Serialize)]
 struct MachineOutput {
     label: String,
+    tool_version: String,
     chip_or_cpu: String,
     memory_bytes: Option<u64>,
     execution_context: Value,
@@ -111,7 +112,7 @@ struct LoadedAssessment {
     completed: BTreeMap<String, CaseInput>,
 }
 
-pub(crate) fn run(args: CompareResultsArgs) -> Result<()> {
+pub(crate) fn run(args: CompareArgs) -> Result<()> {
     if args.baseline >= args.inputs.len() {
         return Err(invalid(format!(
             "baseline index {} is outside {} inputs",
@@ -122,7 +123,7 @@ pub(crate) fn run(args: CompareResultsArgs) -> Result<()> {
     let loaded = args
         .inputs
         .iter()
-        .map(|path| load_assessment(path))
+        .map(|path| resolve_assessment(path).and_then(|root| load_assessment(&root)))
         .collect::<Result<Vec<_>>>()?;
     ensure_unique_labels(&loaded)?;
     let output = compare_assessments(&loaded, args.baseline)?;
@@ -143,6 +144,29 @@ pub(crate) fn run(args: CompareResultsArgs) -> Result<()> {
     );
     println!("Comparison: {}/summary.md", args.output.display());
     Ok(())
+}
+
+fn resolve_assessment(path: &Path) -> Result<PathBuf> {
+    if path.join("report.json").is_file() && path.join("raw").is_dir() {
+        return Ok(path.to_owned());
+    }
+    let mut candidates = fs::read_dir(path)?
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .filter(|child| child.join("report.json").is_file() && child.join("raw").is_dir())
+        .collect::<Vec<_>>();
+    candidates.sort();
+    match candidates.as_slice() {
+        [only] => Ok(only.clone()),
+        [] => Err(invalid(format!(
+            "{} is not an assessment directory: expected report.json and raw/, either directly or in one profile subdirectory",
+            path.display()
+        ))),
+        _ => Err(invalid(format!(
+            "{} contains multiple assessment profile directories; pass one explicitly",
+            path.display()
+        ))),
+    }
 }
 
 pub(crate) fn prepare_public(args: PreparePublicResultsArgs) -> Result<()> {
@@ -312,15 +336,11 @@ fn validate_case(root: &Path, case: &CaseInput) -> Result<()> {
 fn compare_assessments(inputs: &[LoadedAssessment], baseline: usize) -> Result<ComparisonOutput> {
     let reference = &inputs[baseline];
     for input in inputs {
-        if input.input.tool_version != reference.input.tool_version
-            || input.input.profile != reference.input.profile
-        {
+        if input.input.profile != reference.input.profile {
             return Err(invalid(format!(
-                "{} uses tool/profile {}/{} but baseline uses {}/{}",
+                "{} uses profile {} but baseline uses {}",
                 input.path.display(),
-                input.input.tool_version,
                 input.input.profile,
-                reference.input.tool_version,
                 reference.input.profile
             )));
         }
@@ -377,15 +397,21 @@ fn compare_assessments(inputs: &[LoadedAssessment], baseline: usize) -> Result<C
         }
     }
     Ok(ComparisonOutput {
-        schema_version: 1,
+        schema_version: 2,
         assessment_schema_version: ASSESSMENT_SCHEMA_VERSION,
-        tool_version: reference.input.tool_version.clone(),
+        tool_versions: inputs.iter().fold(Vec::new(), |mut versions, input| {
+            if !versions.contains(&input.input.tool_version) {
+                versions.push(input.input.tool_version.clone());
+            }
+            versions
+        }),
         profile: reference.input.profile.clone(),
         baseline_machine: reference.label.clone(),
         machines: inputs
             .iter()
             .map(|input| MachineOutput {
                 label: input.label.clone(),
+                tool_version: input.input.tool_version.clone(),
                 chip_or_cpu: input.input.hardware.chip_or_cpu.clone(),
                 memory_bytes: input.input.hardware.memory_bytes,
                 execution_context: input.input.hardware.execution_context.clone(),
@@ -535,41 +561,148 @@ fn write_csv(path: &Path, output: &ComparisonOutput) -> Result<()> {
 
 fn write_markdown(path: &Path, output: &ComparisonOutput) -> Result<()> {
     let mut writer = BufWriter::new(File::create(path)?);
-    writeln!(writer, "# PrecisionBench machine comparison\n")?;
+    writeln!(writer, "# PrecisionBench 算力对比报告\n")?;
     writeln!(
         writer,
-        "Baseline: `{}` · profile: `{}` · tool: `{}`\n",
-        output.baseline_machine, output.profile, output.tool_version
+        "基准机器： `{}`  \n评估配置： `{}`  \n工具版本： `{}`\n",
+        output.baseline_machine,
+        output.profile,
+        output.tool_versions.join(", ")
     )?;
-    write!(writer, "| Case | Unit")?;
+
+    writeln!(writer, "## 对比机器\n")?;
+    writeln!(writer, "| 标签 | 芯片/CPU | 内存 | 工具版本 | 角色 |")?;
+    writeln!(writer, "|---|---|---:|---|---|")?;
     for machine in &output.machines {
-        write!(writer, " | {} | vs baseline", machine.label)?;
-    }
-    writeln!(
-        writer,
-        " |\n|---|---{}|",
-        "|---:|---:".repeat(output.machines.len())
-    )?;
-    for case in &output.cases {
-        write!(
+        let memory = machine
+            .memory_bytes
+            .map(|bytes| format!("{} GiB", bytes / 1024 / 1024 / 1024))
+            .unwrap_or_else(|| "未知".to_owned());
+        let role = if machine.label == output.baseline_machine {
+            "baseline"
+        } else {
+            "candidate"
+        };
+        writeln!(
             writer,
-            "| {} | {}",
-            case.identity.id, case.identity.metric_unit
+            "| {} | {} | {} | {} | {} |",
+            machine.label, machine.chip_or_cpu, memory, machine.tool_version, role
         )?;
-        for measurement in &case.measurements {
+    }
+
+    writeln!(writer, "\n## 分组对比结果\n")?;
+    for (group, title, note) in comparison_sections() {
+        let cases = output
+            .cases
+            .iter()
+            .filter(|case| comparison_group_matches(group, &case.identity.result_group))
+            .collect::<Vec<_>>();
+        if cases.is_empty() {
+            continue;
+        }
+        writeln!(writer, "### {title}\n\n{note}\n")?;
+        write!(writer, "| 测试项 | 单位")?;
+        for machine in &output.machines {
+            write!(writer, " | {} | 相对基准", machine.label)?;
+        }
+        writeln!(
+            writer,
+            " |\n|---|---{}|",
+            "|---:|---:".repeat(output.machines.len())
+        )?;
+        for case in cases {
             write!(
                 writer,
-                " | {:.3} | {:.3}×",
-                measurement.metric_value, measurement.speedup_vs_baseline
+                "| {} | {}",
+                comparison_case_label(&case.identity.id),
+                case.identity.metric_unit
             )?;
+            for measurement in &case.measurements {
+                write!(
+                    writer,
+                    " | {:.3} | {:.3}×",
+                    measurement.metric_value, measurement.speedup_vs_baseline
+                )?;
+            }
+            writeln!(writer, " |")?;
         }
-        writeln!(writer, " |")?;
+        writeln!(writer)?;
     }
+
     writeln!(
         writer,
-        "\nRaw JSON samples remain authoritative. Rates compare only identical assessment cases and execution semantics. Counted bandwidth is not physical DRAM bandwidth; low-bit rates are decode-compute equivalents, not native TOPS."
+        "## 如何阅读相对基准\n\n表中的 `相对基准` 为当前机器指标除以 baseline 指标。`1.20×` 表示该指标高 20%，`0.80×` 表示该指标为基准的 80%。这里比较的是吞吐/速率指标，因此数值越高通常越好；它不是延迟倍数。只有完整语义兼容的 case 才会进入表格。\n\n## 指标与名词解释\n\n| 术语 | 含义 |\n|---|---|\n| baseline | 由输入顺序或 `--baseline` 指定的基准机器，所有倍数均相对它计算。 |\n| Wall 中位延迟 | 正式样本的同步主机墙钟时间中位数；GPU 路径包含提交与等待完成。比较 JSON/CSV 中仍保留该值。 |\n| CV | 变异系数，用于观察样本相对抖动；越低通常越稳定，应结合 raw samples 判断。 |\n| GFLOP/s | 每秒十亿次逻辑浮点操作，是指定路径在当前规模下的 achieved throughput，不是理论峰值。 |\n| equivalent GFLOP/s | 按逻辑 GEMM 工作量换算的 decode-compute 等效速率，不表示原生 INT4、FP4 或 IQ 硬件指令。 |\n| G integer op/s | 每秒十亿次逻辑整数操作，用于 W8A8/INT32，不能与 FLOP/s 混称。 |\n| Gelement/s | 每秒解码的十亿个逻辑元素；decode-only 不包含 GEMM。 |\n| GB/s | 显式算法计数流量，不是 memory-controller 测得的物理 DRAM 带宽。 |\n| storage / compute / accumulator | 数据存储格式、实际计算类型与累加类型，三者必须分别理解。 |\n\n## 解释边界\n\n- 表中结果来自记录的 API 或 kernel 路径，不代表硬件理论峰值。\n- 低比特 equivalent rate 是软件 decode-compute 指标，不是原生低比特 TOPS。\n- End-to-end 包含的工作多于 kernel-only GEMM，不能跨分组直接排名。\n- `comparison.json` 和各输入目录 `raw/` 中的原始样本是权威数据；Markdown 用于阅读。\n- 工具版本可以不同，但 assessment schema、profile、case identity、执行上下文和 raw schema 必须兼容。"
     )?;
     Ok(())
+}
+
+fn comparison_sections() -> [(&'static str, &'static str, &'static str); 5] {
+    [
+        (
+            "standard-float-gemm",
+            "标准浮点 GEMM",
+            "稠密矩阵乘法是神经网络线性层与科学计算的核心算子。本节比较 FP32、FP16-product/FP32-accumulate 和 BF16-storage/FP32-compute 的 achieved throughput；系统库与自定义 kernel 是不同执行路径。",
+        ),
+        (
+            "integer-low-bit-gemm",
+            "整数与低比特 GEMM",
+            "本节观察量化 GEMM 的解码与计算成本。W8A16、W4A16、MXFP4 与 IQ 是软件 decode-compute；W8A8 使用整数运算单位。不同单位和算术语义不能只按显示数值直接排名。",
+        ),
+        (
+            "bandwidth",
+            "显式流量带宽",
+            "本节比较大工作集 read、write 与 copy 的显式内存访问吞吐。字节数来自算法访问计数，是 counted traffic，不是物理 DRAM 流量。",
+        ),
+        (
+            "decode",
+            "CPU Decode-only",
+            "本节隔离观察 packed/码本/scale 格式解码到预分配 FP32 输出的成本；量化、分配和 GEMM 不在计时范围内。",
+        ),
+        (
+            "end-to-end",
+            "End-to-end",
+            "本节包含报告声明的资源分配、输入准备、执行、同步与结果消费，更接近完整调用；不能与 kernel-only GEMM 吞吐混排。",
+        ),
+    ]
+}
+
+fn comparison_group_matches(section: &str, actual: &str) -> bool {
+    section == actual
+        || matches!(
+            (section, actual),
+            ("standard-float-gemm", "standard-floating-gemm")
+                | ("integer-low-bit-gemm", "quantized-gemm")
+        )
+}
+
+fn comparison_case_label(id: &str) -> &str {
+    match id {
+        "gemm-cpu-reference" => "FP32 · CPU reference",
+        "gemm-accelerate" => "FP32 · Accelerate SGEMM",
+        "gemm-mps" => "FP32 · MPS",
+        "gemm-metal" => "FP32 · custom Metal",
+        "gemm-metal-fp16" => "FP16 product / FP32 accumulate",
+        "gemm-metal-bf16-fp32" => "BF16 storage / FP32 compute",
+        "gemm-cpu-w8a16" => "W8A16 / FP32 accumulate · CPU",
+        "gemm-metal-w8a8" => "W8A8 / INT32 accumulate · GPU",
+        "gemm-metal-w4a16" => "W4A16 / FP32 accumulate · GPU",
+        "gemm-metal-mxfp4" => "OCP MXFP4 / FP32 accumulate · GPU",
+        "gemm-metal-iq2-xxs" => "GGML IQ2_XXS / FP32 accumulate · GPU",
+        "gemm-metal-iq3-xxs" => "GGML IQ3_XXS / FP32 accumulate · GPU",
+        "bandwidth-cpu-reference-read" => "read · CPU",
+        "bandwidth-metal-read" => "read · GPU",
+        "bandwidth-cpu-reference-write" => "write · CPU",
+        "bandwidth-metal-write" => "write · GPU",
+        "bandwidth-cpu-reference-copy" => "copy · CPU",
+        "bandwidth-metal-copy" => "copy · GPU",
+        "decode-w4a16" => "W4A16 decode",
+        "decode-mxfp4" => "OCP MXFP4 decode",
+        "decode-iq2-xxs" => "GGML IQ2_XXS decode",
+        "decode-iq3-xxs" => "GGML IQ3_XXS decode",
+        "end-to-end-cpu-reference" => "FP32 allocation-to-result · CPU",
+        "end-to-end-metal-fp32" => "FP32 allocation-to-result · GPU",
+        _ => id,
+    }
 }
 
 fn invalid(message: impl Into<String>) -> Error {

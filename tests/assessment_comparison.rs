@@ -66,7 +66,7 @@ fn assessment(root: &Path, chip: &str, memory_gib: u64, metric: f64) {
 }
 
 #[test]
-fn compare_results_generates_machine_matrix_and_speedups() {
+fn compare_generates_machine_matrix_and_speedups() {
     let directory = tempfile::tempdir().unwrap();
     let m1 = directory.path().join("m1");
     let m4 = directory.path().join("m4");
@@ -75,7 +75,7 @@ fn compare_results_generates_machine_matrix_and_speedups() {
     assessment(&m4, "Apple M4 Pro", 48, 220.0);
 
     let result = binary()
-        .arg("compare-results")
+        .arg("compare")
         .arg(&m1)
         .arg(&m4)
         .arg("--output")
@@ -93,8 +93,39 @@ fn compare_results_generates_machine_matrix_and_speedups() {
         comparison["cases"][0]["measurements"][1]["speedup_vs_baseline"],
         2.2
     );
+    assert_eq!(comparison["schema_version"], 2);
     assert!(output.join("comparison.csv").is_file());
     assert!(output.join("summary.md").is_file());
+    let summary = fs::read_to_string(output.join("summary.md")).unwrap();
+    assert!(summary.contains("## 分组对比结果"));
+    assert!(summary.contains("### 标准浮点 GEMM"));
+    assert!(summary.contains("## 指标与名词解释"));
+    assert!(summary.contains("相对基准"));
+}
+
+#[test]
+fn compare_resolves_a_single_profile_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let published = directory.path().join("published");
+    let direct = directory.path().join("direct");
+    let output = directory.path().join("comparison");
+    assessment(&published.join("standard"), "Apple M1 Pro", 32, 100.0);
+    assessment(&direct, "Apple M4 Pro", 48, 220.0);
+
+    let result = binary()
+        .arg("compare")
+        .arg(&published)
+        .arg(&direct)
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(output.join("comparison.json").is_file());
 }
 
 #[test]

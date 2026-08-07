@@ -1,6 +1,6 @@
 [package]
 name = "precision-bench"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 license = "Apache-2.0"
 description = "An evidence-driven benchmark for numerical precision on Apple Silicon"

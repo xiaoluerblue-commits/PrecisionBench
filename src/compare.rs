@@ -90,9 +90,26 @@ struct MetricDelta {
 }
 
 pub(crate) fn run(args: CompareArgs) -> Result<()> {
-    let baseline = read_gemm(&args.baseline)?;
-    let candidate = read_gemm(&args.candidate)?;
-    let report = compare(&args.baseline, baseline, &args.candidate, candidate)?;
+    let directory_count = args.inputs.iter().filter(|path| path.is_dir()).count();
+    if directory_count == args.inputs.len() {
+        return crate::compare_results::run(args);
+    }
+    if directory_count != 0 {
+        return Err(invalid(
+            "compare inputs must be either all raw JSON files or all assessment directories",
+        ));
+    }
+    if args.inputs.len() != 2 {
+        return Err(invalid(format!(
+            "raw report comparison requires exactly 2 JSON files; received {}",
+            args.inputs.len()
+        )));
+    }
+    let baseline_path = &args.inputs[0];
+    let candidate_path = &args.inputs[1];
+    let baseline = read_gemm(baseline_path)?;
+    let candidate = read_gemm(candidate_path)?;
+    let report = compare(baseline_path, baseline, candidate_path, candidate)?;
     if args.json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {

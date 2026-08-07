@@ -23,10 +23,8 @@ pub enum Command {
     Decode(DecodeArgs),
     /// Run a reproducible, rotated multi-backend/workload experiment.
     Suite(SuiteArgs),
-    /// Compare two compatible, validated versioned GEMM JSON reports.
+    /// Compare raw GEMM JSON reports or assessment result directories.
     Compare(CompareArgs),
-    /// Compare multiple compatible assessment result directories.
-    CompareResults(CompareResultsArgs),
     /// Validate and copy an assessment bundle into a public-safe directory.
     PreparePublicResults(PreparePublicResultsArgs),
     /// Measure an explicitly scoped allocation-to-result GEMM scenario.
@@ -100,23 +98,15 @@ pub enum EndToEndBackendKind {
 
 #[derive(Clone, Debug, Args)]
 pub struct CompareArgs {
-    /// Baseline versioned GEMM JSON report.
-    pub baseline: PathBuf,
-    /// Candidate versioned GEMM JSON report.
-    pub candidate: PathBuf,
+    /// Two raw GEMM JSON reports, or two or more assessment result directories.
+    #[arg(required = true, num_args = 2..)]
+    pub inputs: Vec<PathBuf>,
     /// Print the comparison as JSON instead of human-readable text.
     #[arg(long)]
     pub json: bool,
     /// Also write the structured comparison to this JSON file.
     #[arg(long)]
     pub export_json: Option<PathBuf>,
-}
-
-#[derive(Clone, Debug, Args)]
-pub struct CompareResultsArgs {
-    /// Assessment directories containing report.json and raw reports.
-    #[arg(required = true, num_args = 2..)]
-    pub inputs: Vec<PathBuf>,
     /// Directory receiving comparison.json, comparison.csv, and summary.md.
     #[arg(long, default_value = "precisionbench-comparison")]
     pub output: PathBuf,

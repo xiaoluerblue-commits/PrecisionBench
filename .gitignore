@@ -11,3 +11,4 @@ public/
 !results/**/*.json
 !results/**/*.csv
 !results/**/*.md
+precisionbench-comparison/

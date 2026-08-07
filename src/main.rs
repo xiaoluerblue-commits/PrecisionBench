@@ -48,7 +48,6 @@ fn run() -> Result<()> {
         Command::Decode(args) => decode::run(args),
         Command::Suite(args) => suite::run(args),
         Command::Compare(args) => compare::run(args),
-        Command::CompareResults(args) => compare_results::run(args),
         Command::PreparePublicResults(args) => compare_results::prepare_public(args),
         Command::EndToEnd(args) => end_to_end::run(args),
     }

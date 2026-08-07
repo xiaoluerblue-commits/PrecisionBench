@@ -288,13 +288,16 @@ device timing 会被拒绝。
 目录默认作为 speedup baseline，也可以通过 `--baseline` 选择其他下标：
 
 ```bash
-precision-bench compare-results \
+precision-bench compare \
   results/m1-pro results/m3-pro results/m4-pro \
   --output precisionbench-comparison
 ```
 
-输出目录包含 `comparison.json`、长表形式的 `comparison.csv` 和便于人读的
-`summary.md`。聚合器要求所有输入使用相同 assessment schema、工具版本、profile、
+`compare` 会根据输入自动识别 raw JSON 或 assessment 目录；公开结果版本目录若只包含
+一个 profile 子目录（例如 `standard/`），也可以直接作为输入。输出目录包含
+`comparison.json`、长表形式的 `comparison.csv` 和便于人读的
+`summary.md`。聚合器要求所有输入使用相同 assessment schema 和 profile；工具版本可以
+不同并会逐机器保留，但仍必须通过下面的完整语义兼容检查。聚合器要求相同的
 case 集合和结构化 case identity，并复核 raw schema-v8 wall samples；供电或 Low Power
 Mode execution context 不一致时拒绝比较。每台机器的公开标签只由实际探测的芯片名称和
 内存容量生成，不包含用户名或主机名。
