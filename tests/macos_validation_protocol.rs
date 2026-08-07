@@ -29,7 +29,7 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
     assert_eq!(manifest["status"], "not-run");
     assert_eq!(manifest["unsupported_is_success"], false);
     let cases = manifest["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 30);
+    assert_eq!(cases.len(), 31);
     assert!(cases.iter().all(|case| case["status"] == "not-run"));
     assert_eq!(
         cases
@@ -59,6 +59,7 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
         "bandwidth-metal-read",
         "bandwidth-metal-write",
         "bandwidth-metal-copy",
+        "metal-standard-float-special-values",
         "smoke-4096-gemm-accelerate",
         "smoke-4096-gemm-metal-iq2-xxs",
         "smoke-4096-gemm-metal-iq3-xxs",
@@ -72,6 +73,31 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
     assert!(archive.join("environment.json").is_file());
     assert!(archive.join("logs").is_dir());
     assert!(archive.join("reports").is_dir());
+    let special = cases
+        .iter()
+        .find(|case| case["id"] == "metal-standard-float-special-values")
+        .unwrap();
+    assert_eq!(special["report"], serde_json::Value::Null);
+    assert_eq!(
+        special["command"],
+        serde_json::json!([
+            "cargo",
+            "test",
+            "--locked",
+            "--release",
+            "--all-features",
+            "special_values_follow_ieee_policy_on_odd_shape",
+            "--",
+            "--nocapture"
+        ])
+    );
+    assert!(
+        !special["command"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|argument| argument == "--export-json")
+    );
 }
 
 #[test]
@@ -102,6 +128,11 @@ spec.loader.exec_module(module)
 assert module.unsupported_text('backend is unsupported: BF16 pipeline unavailable')
 assert module.unsupported_text('Metal is only available on macOS')
 assert not module.unsupported_text('validation mismatch: max absolute error')
+strict = module.Case('strict-test', ('test',), None, 'test', program='cargo', classify_unsupported=False)
+ordinary = module.Case('ordinary', ('gemm',), None, 'test')
+text = 'backend is unsupported: shader test did not run'
+assert ('unsupported' if ordinary.classify_unsupported and module.unsupported_text(text) else 'failed') == 'unsupported'
+assert ('unsupported' if strict.classify_unsupported and module.unsupported_text(text) else 'failed') == 'failed'
 "#;
     let output = Command::new("python3")
         .args(["-c", script])

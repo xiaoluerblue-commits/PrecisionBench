@@ -19,6 +19,8 @@ python3 scripts/validate_macos.py --profile full
 - 上述全部 GEMM backend 的单轮 `4096×4096×4096` allocation/execution smoke；
 - Metal read、write、blit copy，默认 256 MiB 工作集；
 - W4A16、MXFP4、IQ2_XXS、IQ3_XXS CPU decode reference。
+- 计时外的 Metal FP32、FP16-product/FP32-accumulate 与 BF16-storage/FP32-compute
+  odd-shape IEEE 特殊值单元测试（零值、极值、NaN 与正负 Inf）。
 
 4096 custom scalar kernel 可能很慢，且统一内存压力较大。这是故意保留的 smoke gate；
 不能跑完时应保留 `failed` 归档，不能删除 case 后宣称 full 验收。开发期间可使用
@@ -37,6 +39,11 @@ manifest.json          # 完整执行清单、命令、case 状态和原因
 logs/*.stdout|stderr   # 每个 case 的原始控制台输出
 reports/*.json         # 原始 versioned report 与 wall/device samples
 ```
+
+特殊值门禁以归档 manifest 中的 `cargo test --locked --release --all-features
+special_values_follow_ieee_policy_on_odd_shape -- --nocapture` 命令执行，stdout/stderr
+写入对应 logs。它不是 benchmark report，不附加 `--export-json`，任何非零退出均为
+`failed`；测试输出中出现 “unsupported” 也不能把正确性失败降级为能力缺失。
 
 每个成功 report 必须能解析、使用 schema v7 并包含非空 wall samples；GEMM/decode-GEMM
 还必须显式携带受支持 workload kind、structural activation datatype、operation semantics

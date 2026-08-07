@@ -43,6 +43,8 @@ class Case:
     report_name: str | None
     purpose: str
     expected_workload: str | None = None
+    program: str = "precision-bench"
+    classify_unsupported: bool = True
 
 
 def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
@@ -73,6 +75,17 @@ def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
             "decode",
         ))
     if profile == "full":
+        result.append(Case(
+            "metal-standard-float-special-values",
+            (
+                "test", "--locked", "--release", "--all-features",
+                "special_values_follow_ieee_policy_on_odd_shape", "--", "--nocapture",
+            ),
+            None,
+            "strict out-of-band FP32/FP16/BF16 Metal IEEE special-value tests",
+            program="cargo",
+            classify_unsupported=False,
+        ))
         smoke = ("--warmup", "0", "--min-runs", "1", "--min-duration", "0", "--max-runs", "1")
         for backend in GEMM_BACKENDS:
             result.append(Case(
@@ -201,10 +214,26 @@ def write_json(path: pathlib.Path, value: object) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def run_case(case: Case, binary: pathlib.Path, archive: pathlib.Path, dry_run: bool) -> dict[str, object]:
+def case_command(case: Case, binary: pathlib.Path) -> list[str]:
+    if case.program == "precision-bench":
+        return [str(binary), *case.arguments]
+    if case.program == "cargo":
+        return ["cargo", *case.arguments]
+    raise ValueError(f"unknown case program: {case.program}")
+
+
+def run_case(
+    case: Case,
+    binary: pathlib.Path,
+    repository: pathlib.Path,
+    archive: pathlib.Path,
+    dry_run: bool,
+) -> dict[str, object]:
     report_path = archive / "reports" / case.report_name if case.report_name else None
-    command = [str(binary), *case.arguments]
+    command = case_command(case, binary)
     if report_path is not None:
+        if case.program != "precision-bench":
+            raise ValueError("only precision-bench cases may export reports")
         command.extend(("--export-json", str(report_path)))
     record: dict[str, object] = {
         "id": case.case_id, "purpose": case.purpose, "command": command,
@@ -216,7 +245,9 @@ def run_case(case: Case, binary: pathlib.Path, archive: pathlib.Path, dry_run: b
         return record
     record["started_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
     started = time.monotonic()
-    completed = subprocess.run(command, text=True, capture_output=True, check=False)
+    completed = subprocess.run(
+        command, cwd=repository, text=True, capture_output=True, check=False,
+    )
     record["duration_seconds"] = time.monotonic() - started
     (archive / "logs" / f"{case.case_id}.stdout").write_text(completed.stdout, encoding="utf-8")
     (archive / "logs" / f"{case.case_id}.stderr").write_text(completed.stderr, encoding="utf-8")
@@ -234,7 +265,11 @@ def run_case(case: Case, binary: pathlib.Path, archive: pathlib.Path, dry_run: b
             record.update(status="failed", reason=f"info output is not JSON: {error}")
     elif completed.returncode != 0:
         combined = completed.stdout + "\n" + completed.stderr
-        status = "unsupported" if unsupported_text(combined) else "failed"
+        status = (
+            "unsupported"
+            if case.classify_unsupported and unsupported_text(combined)
+            else "failed"
+        )
         record.update(status=status, reason=combined.strip()[-2000:] or f"exit {completed.returncode}")
     elif report_path is None:
         record.update(status="passed", reason="command completed")
@@ -281,7 +316,7 @@ def main() -> int:
             print(f"FAILED: release build; archive={archive}")
             return 1
         write_json(archive / "environment.json", environment(binary, repository))
-    records = [run_case(case, binary, archive, args.dry_run)
+    records = [run_case(case, binary, repository, archive, args.dry_run)
                for case in cases(args.profile, args.bandwidth_bytes)]
     counts = {status: sum(record["status"] == status for record in records)
               for status in ("passed", "unsupported", "failed", "not-run")}

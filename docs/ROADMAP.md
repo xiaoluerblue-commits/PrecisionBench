@@ -43,7 +43,8 @@ versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；uns
 - synchronized wall time 与 command-buffer device time（已实现，待实机确认时间戳能力）；
 - capability probing 和非整 tile 尺寸验证。
 - 标准 FP32、FP16 与 BF16 conversion 路径具有计时外零/极值/NaN/Inf policy 和
-  确定性 odd-shape correctness tests（CPU 本地验证；Metal 测试仍待实机执行）。
+  确定性 odd-shape correctness tests（CPU 本地验证；Metal 测试已纳入 full 实机
+  严格门禁并归档日志，仍待两类机器执行）。
 
 BF16 storage/FP32 compute 路径已实现：后端创建时运行时编译 MSL 3.1 `bfloat`
 GEMM 并创建 pipeline，失败即 structured unsupported；shader 将 BF16 operand
@@ -133,7 +134,8 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 
 1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 收集 M1/M2 与 M3/M4 两类 full 归档；当前仓库没有通过归档；
 2. **报告语义缺口**：记录 Accelerate 线程/QoS 与可获得的供电状态；
-3. **正确性后续**：在 Apple 实机验收中执行标准浮点零值、极值及 NaN/Inf odd-shape tests，并归档结果；
+3. **正确性后续**：在 M1/M2 与 M3/M4 上执行 full gate 中的标准浮点零值、极值及
+   NaN/Inf odd-shape tests，复核并保留其严格 Cargo test 日志；
 4. **end-to-end 扩展**：另行定义 GPU upload、execution、synchronization、readback 的完整计时边界；
 5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
 
