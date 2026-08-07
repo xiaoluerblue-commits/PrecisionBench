@@ -153,7 +153,7 @@ impl Decoder for Iq3XxsDecoder {
 }
 
 #[derive(Debug, Serialize)]
-struct DecodeReport {
+pub(crate) struct DecodeReport {
     metadata: ReportMetadata,
     hardware: HardwareInfo,
     workload: DecodeWorkload,
@@ -211,7 +211,7 @@ pub fn run(args: DecodeArgs) -> Result<()> {
     Ok(())
 }
 
-fn measure(args: DecodeArgs) -> Result<DecodeReport> {
+pub(crate) fn measure(args: DecodeArgs) -> Result<DecodeReport> {
     if args.max_runs < args.min_runs {
         return Err(Error::InvalidConfiguration(format!(
             "max-runs ({}) must be at least min-runs ({})",

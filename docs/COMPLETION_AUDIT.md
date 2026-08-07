@@ -23,7 +23,7 @@ evidence, but the archive records a dirty tree because the run includes fixes
 found during this audit. No retained/release-linked clean M1/M2 plus M3/M4 pair
 exists at this revision, so the overall platform gate remains incomplete.
 
-At this baseline the portable suite contains 82 passing Rust tests and the offline
+At this baseline the portable suite contains 85 passing Rust tests and the offline
 archive verifier contains 10 passing Python tests. Those counts
 are evidence for the locally exercised contracts only; they are not Apple execution
 evidence and do not close a platform gate.

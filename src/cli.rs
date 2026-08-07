@@ -11,6 +11,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Automatically detect supported capabilities and generate an assessment bundle.
+    Assess(AssessArgs),
     /// Print facts that can be detected without guessing SKU specifications.
     Info(InfoArgs),
     /// Run a dense matrix multiplication benchmark.
@@ -25,6 +27,37 @@ pub enum Command {
     Compare(CompareArgs),
     /// Measure an explicitly scoped allocation-to-result GEMM scenario.
     EndToEnd(EndToEndArgs),
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct AssessArgs {
+    /// Assessment duration and coverage preset.
+    #[arg(long, value_enum, default_value_t = AssessProfile::Standard)]
+    pub profile: AssessProfile,
+    /// Human-readable report language. JSON field names remain stable English identifiers.
+    #[arg(long, value_enum, default_value_t = ReportLanguage::Chinese)]
+    pub language: ReportLanguage,
+    /// Directory receiving summary.md, report.json, environment.json, and raw reports.
+    #[arg(long, default_value = "precisionbench-results")]
+    pub output: PathBuf,
+    /// Deterministic input seed recorded in every report.
+    #[arg(long, default_value_t = 0x5eed_u64)]
+    pub seed: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AssessProfile {
+    Quick,
+    Standard,
+    Full,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReportLanguage {
+    Chinese,
+    English,
 }
 
 #[derive(Clone, Debug, Args)]

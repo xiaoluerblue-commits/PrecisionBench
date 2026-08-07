@@ -5,6 +5,42 @@ fn binary() -> Command {
 }
 
 #[test]
+fn quick_assessment_exports_english_markdown_aggregate_and_raw_reports() {
+    let directory = tempfile::tempdir().unwrap();
+    let output_directory = directory.path().join("assessment");
+    let output = binary()
+        .args([
+            "assess",
+            "--profile",
+            "quick",
+            "--language",
+            "english",
+            "--output",
+        ])
+        .arg(&output_directory)
+        .output()
+        .unwrap();
+    assert_success(&output.status, &output.stderr);
+
+    let report: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(output_directory.join("report.json")).unwrap())
+            .unwrap();
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["language"], "english");
+    assert!(report["summary"]["completed"].as_u64().unwrap() > 0);
+    assert_eq!(report["summary"]["failed"], 0);
+    let markdown = std::fs::read_to_string(output_directory.join("summary.md")).unwrap();
+    assert!(markdown.contains("# PrecisionBench Compute Assessment"));
+    assert!(markdown.contains("Interpretation boundaries"));
+    assert!(
+        std::fs::read_dir(output_directory.join("raw"))
+            .unwrap()
+            .next()
+            .is_some()
+    );
+}
+
+#[test]
 fn info_json_exposes_structured_capabilities() {
     let output = binary().args(["info", "--json"]).output().unwrap();
     assert_success(&output.status, &output.stderr);

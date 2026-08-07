@@ -1,3 +1,4 @@
+mod assessment;
 mod backend;
 mod bandwidth;
 mod benchmark;
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
+        Command::Assess(args) => assessment::run(args),
         Command::Info(args) => {
             let hardware = hardware::HardwareInfo::detect();
             if args.json {

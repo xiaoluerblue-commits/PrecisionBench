@@ -156,5 +156,17 @@ GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validatio
 Backend/report/comparison key 已将 activation datatype 独立结构化；它不再埋于 compute
 文本，也不由 quantization activation bits 代替。
 逐阶段实现与证据状态见 [`COMPLETION_AUDIT.md`](COMPLETION_AUDIT.md)；“已实现”不等于通过 Apple 实机 platform gate。
-当前集成门禁为 82 项 Rust tests 与 10 项离线 verifier tests；这些数字只证明本地覆盖，
+当前集成门禁为 85 项 Rust tests 与 10 项离线 verifier tests；这些数字只证明本地覆盖，
 不替代上述 32-case 双硬件类实机归档。
+
+## 产品化交付
+
+- `precision-bench assess` 自动尝试能力并运行 quick/standard/full profile；
+- 默认生成中文 Markdown，可通过 `--language english` 生成英文版；
+- 聚合 assessment schema-v1 JSON 引用每项 schema-v8 raw report；
+- tag Release workflow 在质量门通过后构建 Linux/macOS 的 amd64/arm64 压缩包、校验和与 provenance；
+- `gemm`、`bandwidth`、`decode`、`suite` 等继续作为高级研究接口。
+
+GitHub 构建和 smoke test 证明可分发二进制的构建/启动能力，但不替代 Apple Silicon
+双硬件类 full 性能验收。macOS 代码签名和 Apple notarization 需要发布者凭据，后续可在
+配置相应 GitHub secrets 后加入发布门禁。

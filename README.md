@@ -11,6 +11,27 @@ M1/M2 两类归档。Metal kernel 是研究基线，不代表 MPS、原生低比
 
 ## 快速开始
 
+从 [GitHub Releases](../../releases) 下载与平台匹配的压缩包，解压后直接运行：
+
+```bash
+precision-bench info
+precision-bench assess --profile quick
+precision-bench assess --profile standard --output precisionbench-results
+```
+
+`assess` 会自动尝试当前平台支持的 CPU、系统库和 GPU 路径，并生成
+`summary.md`、聚合 `report.json`、`environment.json` 及 `raw/` 原始报告。Markdown
+默认中文；使用 `--language english` 生成英文报告：
+
+```bash
+precision-bench assess --profile standard --language english --output results-en
+```
+
+详细说明见[自动算力评估](docs/ASSESSMENT.md)。现有 `gemm`、`bandwidth`、`decode`、
+`end-to-end` 和 `suite` 命令保留为高级研究接口。
+
+## 从源码开发
+
 需要 Rust 1.85 或更高版本：
 
 ```bash
@@ -288,6 +309,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | 能力 | 状态 |
 |---|---|
 | CLI、硬件摘要、Metal device/family limits | 已实现 |
+| 自动 quick/standard/full 评估及中英文 Markdown/聚合 JSON | 已实现 |
 | FP32 CPU reference GEMM | 已实现 |
 | 预热、原始样本、稳健统计 | 已实现 |
 | 抽样结果正确性校验 | 已实现 |
@@ -311,6 +333,7 @@ v0.32.0，官方发布 C++ 源码 API 而非稳定 C ABI。因此 `--backend mlx
 | Metal FP32 fresh-resource-to-result end-to-end GEMM | 已在 M3 Pro odd-shape 实机验证；双硬件类门禁待完成 |
 | schema v8 execution context（供电/LPM、Accelerate 调用线程 QoS） | 已实现（best-effort；unknown 不推断） |
 | manifest protocol v2 full gate | M3 Pro working tree 32/32 通过；仍需干净同 revision 的 M3/M4 与 M1/M2 发布归档 |
+| Linux/macOS amd64/arm64 GitHub Release | tag 自动构建、smoke、checksums 与 provenance；签名/notarization 待发布凭据 |
 
 ## 可复现性
 

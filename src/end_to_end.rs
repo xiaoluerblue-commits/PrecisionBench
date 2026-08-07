@@ -25,7 +25,7 @@ const METAL_WORKLOAD_KIND: &str = "end-to-end-metal-gemm";
 const METAL_TIMING_SCOPE: &str = "synchronized wall: fresh host A/B/C preparation + shared Metal A/B/C allocation + host copies into A/B/C resources + encode/submit/wait + shared C copy to host + output consumption; excludes pipeline compilation, resource deallocation, and validation";
 
 #[derive(Debug, Serialize)]
-struct EndToEndReport {
+pub(crate) struct EndToEndReport {
     metadata: ReportMetadata,
     hardware: HardwareInfo,
     workload: EndToEndWorkload,
@@ -119,7 +119,7 @@ pub(crate) fn run(args: EndToEndArgs) -> Result<()> {
     Ok(())
 }
 
-fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
+pub(crate) fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
     if args.max_runs < args.min_runs {
         return Err(Error::InvalidConfiguration(format!(
             "max-runs ({}) must be greater than or equal to min-runs ({})",
