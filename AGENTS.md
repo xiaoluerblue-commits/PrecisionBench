@@ -47,6 +47,6 @@ also an implemented software decode-compute GEMM reference. Treat all custom low
 Metal paths as software decode-compute unless independently demonstrated otherwise.
 CPU and Metal FP32 end-to-end workloads are separate from kernel-only GEMM; the Metal
 path is Apple compile-only and includes fresh resources, population, synchronized
-execution, readback, and consumption. The full Mac protocol contains 32 cases. At
-revision `f307370`, 78 portable tests pass, but neither test count nor Apple target
-cross-compilation replaces successful M1/M2 and M3/M4 full archives.
+execution, readback, and consumption. The full Mac protocol contains 32 cases, and
+the offline pair verifier independently checks retained evidence. Local tests and
+Apple target cross-compilation never replace successful M1/M2 and M3/M4 full archives.

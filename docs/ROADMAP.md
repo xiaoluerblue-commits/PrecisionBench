@@ -155,5 +155,5 @@ GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validatio
 Backend/report/comparison key 已将 activation datatype 独立结构化；它不再埋于 compute
 文本，也不由 quantization activation bits 代替。
 逐阶段实现与证据状态见 [`COMPLETION_AUDIT.md`](COMPLETION_AUDIT.md)；“已实现”不等于通过 Apple 实机 platform gate。
-当前 portable suite 在本路线图基线 `f307370` 上为 78 tests；该数字只证明本地覆盖，
+当前集成门禁为 79 项 Rust tests 与 5 项离线 verifier tests；这些数字只证明本地覆盖，
 不替代上述 32-case 双硬件类实机归档。

@@ -1,7 +1,7 @@
 # Design and roadmap completion audit
 
-Audit baseline: repository revision `f307370` (2026-08-07). This document audits
-repository evidence; it is not a hardware performance result and does not upgrade
+Audit baseline: the repository state containing this document (2026-08-07). This
+document audits repository evidence; it is not a hardware performance result and does not upgrade
 an implementation merely because it cross-compiles for an Apple target.
 
 ## Status vocabulary and evidence boundary
@@ -21,7 +21,8 @@ Accelerate, MPS, every custom Metal kernel, Metal timestamps, Metal bandwidth,
 and Metal end-to-end remain real-device unverified. A successful Apple target
 build is only compile evidence.
 
-At this baseline the portable test suite contains 78 passing tests. That count
+At this baseline the portable suite contains 79 passing Rust tests and the offline
+archive verifier contains 5 passing Python tests. Those counts
 is evidence for the locally exercised contracts only; it is not Apple execution
 evidence and does not close a platform gate.
 `scripts/verify_macos_archives.py` independently revalidates a candidate archive
@@ -227,7 +228,7 @@ the explicitly optional MLX path remains unavailable.
 
 ## Exact evidence required to close the remaining roadmap
 
-The following list is exhaustive at revision `f307370`; implementation is not a
+The following list is exhaustive for the repository state containing this audit; implementation is not a
 substitute for any listed evidence:
 
 1. Retain one successful manifest-protocol-v2 `full` archive from an M1/M2 Mac
