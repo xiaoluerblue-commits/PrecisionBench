@@ -58,6 +58,13 @@ def cases(profile: str, bandwidth_bytes: int) -> list[Case]:
             "odd/non-tile correctness and timing",
             "decode-gemm" if backend in DECODE_GEMM_BACKENDS else "dense-gemm",
         ))
+    result.append(Case(
+        "odd-end-to-end-metal-fp32",
+        ("end-to-end", "--backend", "metal-fp32", "--m", "7", "--n", "9", "--k", "35", *common),
+        "odd-end-to-end-metal-fp32.json",
+        "fresh host/shared resources, synchronized execution, readback, and odd-shape validation",
+        "end-to-end-metal-gemm",
+    ))
     for operation in BANDWIDTH_OPERATIONS:
         result.append(Case(
             f"bandwidth-metal-{operation}",
@@ -158,7 +165,7 @@ def validate_report(path: pathlib.Path, expected_workload: str | None = None) ->
     workload_kind = workload.get("kind")
     if workload_kind not in {
         "dense-gemm", "decode-gemm", "decode", "streaming-bandwidth",
-        "end-to-end-cpu-gemm",
+        "end-to-end-cpu-gemm", "end-to-end-metal-gemm",
     }:
         return f"report workload kind is absent or unknown: {workload_kind!r}"
     if expected_workload is not None and workload_kind != expected_workload:
@@ -329,7 +336,7 @@ def main() -> int:
     else:
         overall, exit_code = "passed", 0
     manifest = {
-        "protocol_version": 1,
+        "protocol_version": 2,
         "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "platform_verified": bool(is_apple_silicon and not args.dry_run),
         "profile": args.profile,

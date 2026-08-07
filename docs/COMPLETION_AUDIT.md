@@ -98,7 +98,8 @@ gate, so the phase as an Apple bandwidth deliverable is not fully complete.
 
 ### Phase 2C — minimum end-to-end scenario
 
-Status: **CPU scenario implemented + local verified; GPU scenario not implemented**.
+Status: **CPU scenario implemented + local verified; Metal FP32 implemented + compile-only,
+real-device unverified**.
 
 `src/end_to_end.rs` includes fresh A/B/C allocation, deterministic input
 generation, synchronous CPU GEMM and output consumption per sample; it has a
@@ -106,9 +107,12 @@ separate workload/comparison key and raw JSON/CSV samples. Tests confirm strict
 separation from kernel GEMM. Host-to-device transfer is correctly marked not
 applicable rather than free.
 
-The roadmap only claims the minimum CPU scenario. DESIGN's general `end-to-end`
-taxonomy is not complete for GPU: upload, execution, synchronization and readback
-boundaries remain to be designed and implemented.
+The Metal FP32 scenario explicitly times fresh host/shared A/B/C resources, shared-resource
+population, encode/submit/wait, output readback copy and consumption. Pipeline compilation,
+deallocation and validation are excluded. Reports distinguish synchronized wall samples from
+all-or-none aligned command-buffer device samples and avoid discrete-GPU or bandwidth claims.
+Linux verifies structured unsupported and Apple cross-compilation verifies the API surface;
+the odd-shape real-device protocol case remains required for the platform gate.
 
 ### Phase 3 — INT8 and W4A16
 
@@ -197,8 +201,9 @@ the explicitly optional MLX path remains unavailable.
 4. **Power state is best-effort rather than guaranteed.** Schema v7 ordinary reports
    query current power source and Low Power Mode with public `pmset` output and preserve
    unknown/source/reason. This does not lock power state during a run.
-5. **GPU end-to-end is absent.** Only the explicitly scoped CPU minimum exists;
-   transfer/readback-inclusive GPU measurement remains undefined.
+5. **Metal end-to-end lacks real-device evidence.** The FP32 implementation includes
+   fresh host/shared resources, explicit resource population, synchronized execution,
+   host readback copy and consumption, but remains Apple compile-only.
 6. **Default ranking is not a completed product surface.** Compatibility and
    compare protections exist, but the project does not yet publish a default
    cross-format ranking—which is appropriate while Apple platform gates remain
@@ -217,7 +222,7 @@ the explicitly optional MLX path remains unavailable.
    outside performance samples.
 4. Verify per-report power/QoS observations in the retained real-device archives;
    unknown observations remain valid evidence but limit controlled comparison.
-5. Specify GPU end-to-end upload/readback timing before implementation.
+5. Run and archive the Metal FP32 end-to-end odd-shape protocol case on required Mac classes.
 6. Keep MPS FP16, native BF16, MLX and unpinned IQ variants unsupported until
    their API/ABI/arithmetic evidence gates are independently satisfied.
 

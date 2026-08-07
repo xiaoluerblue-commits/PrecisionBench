@@ -53,6 +53,7 @@ fn exports_versioned_raw_samples_scope_validation_and_csv() {
     assert_eq!(report["workload"]["allocated_input_bytes_per_run"], 224);
     assert_eq!(report["workload"]["allocated_output_bytes_per_run"], 60);
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
+    assert!(report["device_statistics"].is_null());
     assert_eq!(report["validation"]["checked_elements"], 15);
     assert_eq!(report["timing_components"]["allocation"]["included"], true);
     assert_eq!(
@@ -128,4 +129,33 @@ fn rejects_maximum_below_minimum() {
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("max-runs"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn metal_backend_is_structurally_unsupported_off_macos() {
+    let output = binary()
+        .args([
+            "end-to-end",
+            "--backend",
+            "metal-fp32",
+            "--m",
+            "3",
+            "--n",
+            "5",
+            "--k",
+            "7",
+            "--min-runs",
+            "1",
+            "--min-duration",
+            "0",
+            "--max-runs",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("end-to-end backend MetalFp32 is unsupported"));
+    assert!(stderr.contains("only available on macOS"));
 }

@@ -10,7 +10,7 @@ use metal::{
 use super::{BackendDescriptor, GemmBackend, GemmShape, Validation, data::GemmData};
 use crate::error::{Error, Result};
 
-const SOURCE: &str = include_str!("../../shaders/gemm_fp32.metal");
+pub(crate) const SOURCE: &str = include_str!("../../shaders/gemm_fp32.metal");
 const BF16_SOURCE: &str = include_str!("../../shaders/gemm_bf16_fp32.metal");
 
 #[link(name = "objc")]
@@ -20,10 +20,10 @@ unsafe extern "C" {
 }
 
 #[repr(C)]
-struct GemmDimensions {
-    m: u32,
-    n: u32,
-    k: u32,
+pub(crate) struct GemmDimensions {
+    pub(crate) m: u32,
+    pub(crate) n: u32,
+    pub(crate) k: u32,
 }
 
 #[derive(Clone, Copy)]

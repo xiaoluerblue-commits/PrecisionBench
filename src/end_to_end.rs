@@ -17,8 +17,12 @@ use crate::{
     report::{ComparisonKey, ReportMetadata},
 };
 
-const WORKLOAD_KIND: &str = "end-to-end-cpu-gemm";
-const TIMING_SCOPE: &str = "synchronous wall: allocate A/B/C + deterministic FP32 input generation + CPU reference GEMM + output consumption; excludes deallocation and validation";
+const CPU_WORKLOAD_KIND: &str = "end-to-end-cpu-gemm";
+const CPU_TIMING_SCOPE: &str = "synchronous wall: allocate A/B/C + deterministic FP32 input generation + CPU reference GEMM + output consumption; excludes deallocation and validation";
+#[cfg(target_os = "macos")]
+const METAL_WORKLOAD_KIND: &str = "end-to-end-metal-gemm";
+#[cfg(target_os = "macos")]
+const METAL_TIMING_SCOPE: &str = "synchronized wall: fresh host A/B/C preparation + shared Metal A/B/C allocation + host copies into A/B/C resources + encode/submit/wait + shared C copy to host + output consumption; excludes pipeline compilation, resource deallocation, and validation";
 
 #[derive(Debug, Serialize)]
 struct EndToEndReport {
@@ -29,10 +33,12 @@ struct EndToEndReport {
     comparison_key: ComparisonKey,
     timing_components: TimingComponents,
     statistics: Statistics,
+    device_statistics: Option<Statistics>,
     validation: Validation,
     samples_ms: Vec<f64>,
-    /// CPU reference exposes no separate device clock.
     device_samples_ms: Vec<f64>,
+    device_sample_semantics: &'static str,
+    device_timing_status: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -55,7 +61,15 @@ struct EndToEndWorkload {
     operation_rate_unit: &'static str,
     allocated_input_bytes_per_run: u128,
     allocated_output_bytes_per_run: u128,
+    host_allocation_bytes_per_run: u128,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metal_shared_allocation_bytes_per_run: Option<u128>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host_to_shared_copy_bytes_per_run: Option<u128>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared_to_host_copy_bytes_per_run: Option<u128>,
     byte_semantics: &'static str,
+    unified_memory_transfer_semantics: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -123,10 +137,12 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
         .ok_or(Error::DimensionOverflow)?;
     let output_bytes = matrix_bytes(shape.m, shape.n)?;
 
+    let mut executor = Executor::new(args.backend, shape)?;
     for _ in 0..args.warmup {
-        let _ = execute_once(shape, args.seed)?;
+        let _ = executor.execute(shape, args.seed)?;
     }
     let mut samples_ms = Vec::with_capacity(args.min_runs.min(args.max_runs));
+    let mut device_samples = Vec::with_capacity(args.min_runs.min(args.max_runs));
     let mut duration = 0.0;
     let mut latest = None;
     while samples_ms.len() < args.min_runs || duration < args.min_duration {
@@ -134,11 +150,16 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
             break;
         }
         let started = Instant::now();
-        let data = execute_once(shape, args.seed)?;
+        let sample = executor.execute(shape, args.seed)?;
         let seconds = started.elapsed().as_secs_f64();
         samples_ms.push(seconds * 1_000.0);
+        device_samples.push(sample.device_ms);
         duration += seconds;
-        latest = Some(data);
+        latest = Some(sample.data);
+        // Any per-run Metal resources retained by `sample` are released only after
+        // elapsed time has been read. Resource deallocation is therefore excluded.
+        #[cfg(target_os = "macos")]
+        drop(sample.keepalive);
     }
     let validation = latest.ok_or(Error::EmptySamples)?.validate()?;
     let statistics = Statistics::from_milliseconds(&samples_ms)?;
@@ -147,20 +168,21 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
     } else {
         "maximum-runs-reached-before-duration"
     };
+    let semantics = executor.semantics();
     let backend = EndToEndBackend {
         requested: args.backend,
-        name: "cpu-reference-end-to-end",
-        device: "CPU/host-memory",
+        name: semantics.name,
+        device: semantics.device,
         storage_datatype: "FP32",
         activation_datatype: "FP32",
         compute_datatype: "FP32",
         accumulator_datatype: "FP32",
-        execution_mode: "allocate-generate-synchronous-reference-gemm-consume",
-        timing_scope: TIMING_SCOPE,
+        execution_mode: semantics.execution_mode,
+        timing_scope: semantics.timing_scope,
     };
     let comparison_key = ComparisonKey {
-        workload: WORKLOAD_KIND.into(),
-        timing_scope: TIMING_SCOPE.into(),
+        workload: semantics.workload_kind.into(),
+        timing_scope: semantics.timing_scope.into(),
         backend: backend.name.into(),
         storage_datatype: backend.storage_datatype.into(),
         activation_datatype: backend.activation_datatype.into(),
@@ -170,12 +192,19 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
         operation_rate_unit: "effective GFLOP/s".into(),
         quantization: None,
     };
+    let complete_device_samples = device_samples.iter().all(Option::is_some);
+    let device_samples_ms = if complete_device_samples {
+        device_samples.into_iter().flatten().collect()
+    } else {
+        Vec::new()
+    };
+    let device_statistics = Statistics::from_milliseconds(&device_samples_ms).ok();
     Ok(EndToEndReport {
         metadata: ReportMetadata::now(),
         hardware: HardwareInfo::detect(),
         comparison_key,
         workload: EndToEndWorkload {
-            kind: WORKLOAD_KIND,
+            kind: semantics.workload_kind,
             m: shape.m,
             n: shape.n,
             k: shape.k,
@@ -195,19 +224,34 @@ fn measure(args: EndToEndArgs) -> Result<EndToEndReport> {
             operation_rate_unit: "effective GFLOP/s",
             allocated_input_bytes_per_run: input_bytes,
             allocated_output_bytes_per_run: output_bytes,
-            byte_semantics: "allocation sizes only; no memory-bandwidth or physical-traffic claim",
+            host_allocation_bytes_per_run: input_bytes + output_bytes,
+            metal_shared_allocation_bytes_per_run: (args.backend == EndToEndBackendKind::MetalFp32)
+                .then_some(input_bytes + output_bytes),
+            host_to_shared_copy_bytes_per_run: (args.backend == EndToEndBackendKind::MetalFp32)
+                .then_some(input_bytes + output_bytes),
+            shared_to_host_copy_bytes_per_run: (args.backend == EndToEndBackendKind::MetalFp32)
+                .then_some(output_bytes),
+            byte_semantics: "explicit host/shared object allocation and CPU copy sizes only; no memory-bandwidth, DMA, PCIe, or physical-DRAM-traffic claim",
+            unified_memory_transfer_semantics: semantics.unified_memory_transfer_semantics,
         },
         backend,
-        timing_components: timing_components(),
+        timing_components: timing_components(args.backend),
         statistics,
+        device_statistics,
         validation,
         samples_ms,
-        device_samples_ms: Vec::new(),
+        device_samples_ms,
+        device_sample_semantics: semantics.device_sample_semantics,
+        device_timing_status: if complete_device_samples {
+            semantics.complete_device_timing_status
+        } else {
+            semantics.incomplete_device_timing_status
+        },
     })
 }
 
 #[inline(never)]
-fn execute_once(shape: GemmShape, seed: u64) -> Result<GemmData> {
+fn execute_cpu_once(shape: GemmShape, seed: u64) -> Result<GemmData> {
     let mut data = GemmData::new(shape, seed)?;
     let (a, b, c) = data.parts_mut();
     for i in 0..shape.m {
@@ -222,7 +266,43 @@ fn execute_once(shape: GemmShape, seed: u64) -> Result<GemmData> {
     Ok(data)
 }
 
-fn timing_components() -> TimingComponents {
+fn timing_components(backend: EndToEndBackendKind) -> TimingComponents {
+    if backend == EndToEndBackendKind::MetalFp32 {
+        return TimingComponents {
+            allocation: ComponentScope {
+                included: true,
+                detail: "fresh host FP32 A/B/C Vecs and fresh shared Metal A/B/C resources on every sample",
+            },
+            input_preparation: ComponentScope {
+                included: true,
+                detail: "deterministic SplitMix64 generation and FP32 materialization of host A/B plus zero-filled host C",
+            },
+            host_to_device_transfer: ComponentScope {
+                included: true,
+                detail: "CPU copies host A/B and zero C into newly allocated StorageModeShared Metal resources; on unified memory this is resource population, not a discrete-GPU DMA claim",
+            },
+            execution: ComponentScope {
+                included: true,
+                detail: "encode, commit, and execute the custom scalar FP32 Metal GEMM kernel; pipeline compilation is excluded",
+            },
+            synchronization: ComponentScope {
+                included: true,
+                detail: "wait_until_completed and command-buffer completion-status check occur before wall time is read",
+            },
+            output_consumption: ComponentScope {
+                included: true,
+                detail: "completed shared C contents are copied into the fresh host C Vec and passed to black_box",
+            },
+            deallocation: ComponentScope {
+                included: false,
+                detail: "latest host data and Metal buffers are retained through validation; resource and Vec drops occur outside the sample interval",
+            },
+            validation: ComponentScope {
+                included: false,
+                detail: "deterministic FP64 sampled oracle runs after all formal samples",
+            },
+        };
+    }
     TimingComponents {
         allocation: ComponentScope {
             included: true,
@@ -259,6 +339,95 @@ fn timing_components() -> TimingComponents {
     }
 }
 
+struct ExecutionSample {
+    data: GemmData,
+    device_ms: Option<f64>,
+    #[cfg(target_os = "macos")]
+    keepalive: Option<metal_end_to_end::MetalResources>,
+}
+
+struct BackendSemantics {
+    workload_kind: &'static str,
+    name: &'static str,
+    device: &'static str,
+    execution_mode: &'static str,
+    timing_scope: &'static str,
+    unified_memory_transfer_semantics: &'static str,
+    device_sample_semantics: &'static str,
+    complete_device_timing_status: &'static str,
+    incomplete_device_timing_status: &'static str,
+}
+
+enum Executor {
+    Cpu,
+    #[cfg(target_os = "macos")]
+    Metal(metal_end_to_end::MetalExecutor),
+}
+
+impl Executor {
+    fn new(kind: EndToEndBackendKind, shape: GemmShape) -> Result<Self> {
+        #[cfg(not(target_os = "macos"))]
+        let _ = shape;
+        match kind {
+            EndToEndBackendKind::CpuReference => Ok(Self::Cpu),
+            EndToEndBackendKind::MetalFp32 => {
+                #[cfg(target_os = "macos")]
+                {
+                    Ok(Self::Metal(metal_end_to_end::MetalExecutor::new(shape)?))
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    Err(Error::UnsupportedEndToEndBackend {
+                        backend: kind,
+                        reason: "Metal FP32 end-to-end is only available on macOS",
+                    })
+                }
+            }
+        }
+    }
+
+    fn execute(&mut self, shape: GemmShape, seed: u64) -> Result<ExecutionSample> {
+        match self {
+            Self::Cpu => Ok(ExecutionSample {
+                data: execute_cpu_once(shape, seed)?,
+                device_ms: None,
+                #[cfg(target_os = "macos")]
+                keepalive: None,
+            }),
+            #[cfg(target_os = "macos")]
+            Self::Metal(executor) => executor.execute(shape, seed),
+        }
+    }
+
+    fn semantics(&self) -> BackendSemantics {
+        match self {
+            Self::Cpu => BackendSemantics {
+                workload_kind: CPU_WORKLOAD_KIND,
+                name: "cpu-reference-end-to-end",
+                device: "CPU/host-memory",
+                execution_mode: "allocate-generate-synchronous-reference-gemm-consume",
+                timing_scope: CPU_TIMING_SCOPE,
+                unified_memory_transfer_semantics: "not applicable: CPU execution uses host memory and has no device resource",
+                device_sample_semantics: "not applicable: CPU reference exposes no separate device clock",
+                complete_device_timing_status: "not-applicable",
+                incomplete_device_timing_status: "not-applicable",
+            },
+            #[cfg(target_os = "macos")]
+            Self::Metal(_) => BackendSemantics {
+                workload_kind: METAL_WORKLOAD_KIND,
+                name: "custom-metal-fp32-end-to-end",
+                device: "GPU/Metal unified-memory shared resources",
+                execution_mode: "fresh-host-and-shared-resources-upload-custom-kernel-readback-consume",
+                timing_scope: METAL_TIMING_SCOPE,
+                unified_memory_transfer_semantics: "StorageModeShared resource population/readback CPU copies on unified memory; bytes describe object sizes and no PCIe, DMA, DRAM-traffic, or bandwidth claim is made",
+                device_sample_semantics: "command-buffer GPUStartTime to GPUEndTime; excludes host preparation, resource allocation/population, encode/submit overhead, wait overhead, and host readback copy",
+                complete_device_timing_status: "complete-command-buffer-timestamps",
+                incomplete_device_timing_status: "unavailable-or-incomplete-command-buffer-timestamps",
+            },
+        }
+    }
+}
+
 fn operations(shape: GemmShape) -> Result<u128> {
     2_u128
         .checked_mul(shape.m as u128)
@@ -279,8 +448,8 @@ impl EndToEndReport {
         println!("PrecisionBench v{}", self.metadata.tool_version);
         println!("{}", self.hardware);
         println!(
-            "Workload: end-to-end CPU GEMM M={} N={} K={}",
-            self.workload.m, self.workload.n, self.workload.k
+            "Workload: {} M={} N={} K={}",
+            self.workload.kind, self.workload.m, self.workload.n, self.workload.k
         );
         println!("Timing scope: {}", self.backend.timing_scope);
         println!(
@@ -319,9 +488,9 @@ impl EndToEndReport {
             writer.write_record([
                 (index + 1).to_string(),
                 format!("{sample:.9}"),
-                WORKLOAD_KIND.into(),
+                self.workload.kind.into(),
                 self.backend.name.into(),
-                TIMING_SCOPE.into(),
+                self.backend.timing_scope.into(),
             ])?;
         }
         writer.flush()?;
@@ -335,10 +504,155 @@ mod tests {
 
     #[test]
     fn odd_shape_is_valid_and_scope_is_explicit() {
-        let data = execute_once(GemmShape { m: 3, n: 5, k: 7 }, 42).unwrap();
+        let data = execute_cpu_once(GemmShape { m: 3, n: 5, k: 7 }, 42).unwrap();
         assert_eq!(data.validate().unwrap().checked_elements, 15);
-        let scope = timing_components();
+        let scope = timing_components(EndToEndBackendKind::CpuReference);
         assert!(scope.allocation.included && scope.output_consumption.included);
         assert!(!scope.host_to_device_transfer.included && !scope.validation.included);
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod metal_end_to_end {
+    use std::{ffi::c_void, hint::black_box, mem::size_of, slice};
+
+    use metal::{
+        CommandQueue, CompileOptions, ComputePipelineState, Device, MTLResourceOptions, MTLSize,
+    };
+
+    use super::{ExecutionSample, GemmData, GemmShape};
+    use crate::{
+        backend::metal::{GemmDimensions, SOURCE, device_elapsed_ms, ensure_completed},
+        error::{Error, Result},
+    };
+
+    pub(super) struct MetalResources {
+        _a: metal::Buffer,
+        _b: metal::Buffer,
+        _c: metal::Buffer,
+    }
+
+    pub(super) struct MetalExecutor {
+        device: Device,
+        queue: CommandQueue,
+        pipeline: ComputePipelineState,
+        dimensions: GemmDimensions,
+        grid: MTLSize,
+    }
+
+    impl MetalExecutor {
+        pub(super) fn new(shape: GemmShape) -> Result<Self> {
+            let dimensions = GemmDimensions {
+                m: shape.m.try_into().map_err(|_| dimension_error())?,
+                n: shape.n.try_into().map_err(|_| dimension_error())?,
+                k: shape.k.try_into().map_err(|_| dimension_error())?,
+            };
+            let device = Device::system_default()
+                .ok_or_else(|| Error::Metal("no system-default Metal device".into()))?;
+            // Compilation and pipeline creation intentionally happen once, before warm-up
+            // and before every formal wall-time interval.
+            let library = device
+                .new_library_with_source(SOURCE, &CompileOptions::new())
+                .map_err(|error| Error::Metal(format!("shader compilation: {error}")))?;
+            let function = library
+                .get_function("gemm_fp32", None)
+                .map_err(|error| Error::Metal(format!("kernel lookup: {error}")))?;
+            let pipeline = device
+                .new_compute_pipeline_state_with_function(&function)
+                .map_err(|error| Error::Metal(format!("pipeline creation: {error}")))?;
+            let queue = device.new_command_queue();
+            Ok(Self {
+                device,
+                queue,
+                pipeline,
+                dimensions,
+                grid: MTLSize {
+                    width: shape.n as u64,
+                    height: shape.m as u64,
+                    depth: 1,
+                },
+            })
+        }
+
+        #[inline(never)]
+        pub(super) fn execute(&mut self, shape: GemmShape, seed: u64) -> Result<ExecutionSample> {
+            // These are deliberately fresh for every invocation. GemmData allocates and
+            // materializes host A/B and zero-filled C.
+            let mut data = GemmData::new(shape, seed)?;
+            let (host_a, host_b) = data.inputs();
+            let a = buffer_from_slice(&self.device, host_a)?;
+            let b = buffer_from_slice(&self.device, host_b)?;
+            let c = buffer_from_slice(&self.device, data.output())?;
+
+            let command_buffer = self.queue.new_command_buffer();
+            let encoder = command_buffer.new_compute_command_encoder();
+            encoder.set_compute_pipeline_state(&self.pipeline);
+            encoder.set_buffer(0, Some(&a), 0);
+            encoder.set_buffer(1, Some(&b), 0);
+            encoder.set_buffer(2, Some(&c), 0);
+            encoder.set_bytes(
+                3,
+                size_of::<GemmDimensions>() as u64,
+                (&raw const self.dimensions).cast::<c_void>(),
+            );
+            encoder.dispatch_threads(
+                self.grid,
+                MTLSize {
+                    width: 16,
+                    height: 16,
+                    depth: 1,
+                },
+            );
+            encoder.end_encoding();
+            command_buffer.commit();
+            command_buffer.wait_until_completed();
+            ensure_completed(command_buffer)?;
+            let device_ms = device_elapsed_ms(command_buffer);
+
+            let count = data.output().len();
+            // SAFETY: the command buffer completed and c remains a live shared buffer
+            // containing exactly count f32 values.
+            let shared_output = unsafe { slice::from_raw_parts(c.contents().cast::<f32>(), count) };
+            let (_, _, host_c) = data.parts_mut();
+            host_c.copy_from_slice(shared_output);
+            black_box(&*host_c);
+
+            Ok(ExecutionSample {
+                data,
+                device_ms,
+                keepalive: Some(MetalResources {
+                    _a: a,
+                    _b: b,
+                    _c: c,
+                }),
+            })
+        }
+    }
+
+    fn buffer_from_slice<T>(device: &Device, values: &[T]) -> Result<metal::Buffer> {
+        let bytes = std::mem::size_of_val(values);
+        let length = u64::try_from(bytes).map_err(|_| Error::DimensionOverflow)?;
+        Ok(device.new_buffer_with_data(
+            values.as_ptr().cast::<c_void>(),
+            length,
+            MTLResourceOptions::StorageModeShared,
+        ))
+    }
+
+    fn dimension_error() -> Error {
+        Error::InvalidConfiguration("Metal dimensions must fit in a uint32".into())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn fresh_resource_path_validates_odd_non_tile_shape() {
+            let shape = GemmShape { m: 7, n: 9, k: 5 };
+            let mut executor = MetalExecutor::new(shape).unwrap();
+            let sample = executor.execute(shape, 0x5eed).unwrap();
+            assert_eq!(sample.data.validate().unwrap().checked_elements, 63);
+        }
     }
 }

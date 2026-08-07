@@ -24,12 +24,12 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
     let manifest: serde_json::Value =
         serde_json::from_reader(std::fs::File::open(archive.join("manifest.json")).unwrap())
             .unwrap();
-    assert_eq!(manifest["protocol_version"], 1);
+    assert_eq!(manifest["protocol_version"], 2);
     assert_eq!(manifest["platform_verified"], false);
     assert_eq!(manifest["status"], "not-run");
     assert_eq!(manifest["unsupported_is_success"], false);
     let cases = manifest["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 31);
+    assert_eq!(cases.len(), 32);
     assert!(cases.iter().all(|case| case["status"] == "not-run"));
     assert_eq!(
         cases
@@ -56,6 +56,7 @@ fn dry_run_is_an_explicit_non_hardware_plan_with_complete_case_matrix() {
         "odd-gemm-metal-iq2-xxs",
         "odd-gemm-metal-iq3-xxs",
         "odd-gemm-cpu-w8a16",
+        "odd-end-to-end-metal-fp32",
         "bandwidth-metal-read",
         "bandwidth-metal-write",
         "bandwidth-metal-copy",

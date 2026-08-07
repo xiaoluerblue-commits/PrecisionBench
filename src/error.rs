@@ -31,6 +31,12 @@ pub enum Error {
         backend: crate::cli::BandwidthBackendKind,
         reason: &'static str,
     },
+    #[error("end-to-end backend {backend:?} is unsupported: {reason}")]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    UnsupportedEndToEndBackend {
+        backend: crate::cli::EndToEndBackendKind,
+        reason: &'static str,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -114,6 +114,21 @@ FP64 抽样 validation 在全部正式样本之后，二者均明确排除。报
 对象大小，不用于声称内存带宽。其 `ComparisonKey` 必须携带独立 workload、完整 timing
 scope、backend 和 datatype，现有 kernel-GEMM `compare` 必须拒绝该报告。
 
+### 4.6 End-to-end Metal FP32 场景
+
+Metal 最小场景使用独立 kind `end-to-end-metal-gemm`。Pipeline、library、device 与
+command queue 在 warm-up 前创建并排除在计时外；每个正式 wall 样本包含 fresh host
+FP32 A/B/零 C 的分配与物化、fresh `StorageModeShared` A/B/C resource 分配和 CPU
+拷入、kernel encode/commit/wait、completion 状态检查、shared C 拷回 host C 及消费。
+Metal resource 与 host Vec 的释放、FP64 validation 均在读取 wall elapsed 后执行。
+
+Apple Silicon 的 shared resource 是统一内存映射。本场景把 host slice 到 shared resource
+以及 shared output 到 host Vec 的显式 CPU copy 称为 resource population/readback，不能
+称 PCIe/DMA transfer，也不能由对象字节数推导物理 DRAM 带宽。报告分别保留同步 wall
+samples 与 command-buffer `GPUStartTime/GPUEndTime` device samples；device 时间戳只有在
+每个 wall sample 都有效时才输出等长数组，否则输出空数组并记录 unavailable/incomplete，
+禁止部分 device 数组与 wall 样本错位。
+
 ## 5. 统计约定
 
 保留全部原始样本。正式摘要包含：
