@@ -134,11 +134,14 @@ padding；保持 66/98-byte 完整物理 block，FP16 activation 转 FP32 multip
 保留 synchronized wall/device 双计时，尚待真实 Apple Silicon 验证。MLX reference
 仍未实现，其他 IQ variants 仍为 structured unsupported。
 
-## 近期开发批次
+## 剩余验收批次
 
-1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 收集 M1/M2 与 M3/M4 两类 full 归档；当前仓库没有通过归档；
-2. **报告语义缺口**：记录 Accelerate 线程/QoS 与可获得的供电状态；
-3. **正确性后续**：在 M1/M2 与 M3/M4 上执行 full gate 中的标准浮点零值、极值及
+1. **真实 Apple Silicon platform gate**：按 `MACOS_VALIDATION.md` 在 M1/M2 与 M3/M4
+   各收集一份 manifest protocol v2 的 32-case successful full 归档；当前仓库没有通过归档；
+2. **执行上下文归档复核**：schema v7 已 best-effort 记录每份普通报告的供电来源与 Low
+   Power Mode，并为 Accelerate 记录调用线程 QoS、unknown 内部线程数与 uncontrolled
+   控制状态；须在两类实机归档中复核 observation/source/reason，不得把 unknown 改写为受控；
+3. **正确性实机门禁**：在 M1/M2 与 M3/M4 上执行 full gate 中的标准浮点零值、极值及
    NaN/Inf odd-shape tests，复核并保留其严格 Cargo test 日志；
 4. **end-to-end 实机门禁**：归档 Metal FP32 fresh-resource/upload/execution/readback odd-shape case；
 5. **证据门控后端**：MPS FP16、native BF16、MLX 和未锁定 IQ variants 在证据满足前继续 structured unsupported/deferred。
@@ -150,3 +153,5 @@ GEMM/decode-GEMM `compare`（扩展兼容键、完整量化 identity、validatio
 Backend/report/comparison key 已将 activation datatype 独立结构化；它不再埋于 compute
 文本，也不由 quantization activation bits 代替。
 逐阶段实现与证据状态见 [`COMPLETION_AUDIT.md`](COMPLETION_AUDIT.md)；“已实现”不等于通过 Apple 实机 platform gate。
+当前 portable suite 在本路线图基线 `f307370` 上为 78 tests；该数字只证明本地覆盖，
+不替代上述 32-case 双硬件类实机归档。
