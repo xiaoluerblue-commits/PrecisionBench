@@ -173,6 +173,7 @@ base = {
     },
     'backend': {'activation_datatype': 'signed INT8'},
 }
+
 with tempfile.TemporaryDirectory() as directory:
     path = pathlib.Path(directory) / 'report.json'
     path.write_text(json.dumps(base), encoding='utf-8')
@@ -195,6 +196,32 @@ with tempfile.TemporaryDirectory() as directory:
     del base['backend']['activation_datatype']
     path.write_text(json.dumps(base), encoding='utf-8')
     assert 'activation datatype' in module.validate_report(path)
+"#;
+    let output = Command::new("python3")
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn info_validator_accepts_the_actual_hardware_info_root_shape() {
+    let script = r#"
+import importlib.util
+import sys
+spec = importlib.util.spec_from_file_location('validation', 'scripts/validate_macos.py')
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+info = {'execution_context': {
+    'power_source': {'status': 'unknown', 'source': 'test', 'reason': 'not observed'},
+    'low_power_mode': {'status': 'observed', 'value': False, 'source': 'test', 'reason': 'observed'},
+}}
+assert module.validate_execution_context(info) is None
 "#;
     let output = Command::new("python3")
         .args(["-c", script])

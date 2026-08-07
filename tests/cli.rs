@@ -120,6 +120,13 @@ fn bandwidth_copy_exports_strict_traffic_semantics_and_png() {
     assert_eq!(report["workload"]["requested_working_set_bytes"], 103);
     assert_eq!(report["workload"]["allocated_working_set_bytes"], 104);
     assert_eq!(report["workload"]["measured_bytes_per_run"], 208);
+    assert_eq!(report["validation"]["status"], "passed");
+    assert!(
+        report["validation"]["method"]
+            .as_str()
+            .unwrap()
+            .contains("post-sample")
+    );
     assert_eq!(report["samples_ms"].as_array().unwrap().len(), 3);
     assert!(
         report["backend"]["traffic_scope"]

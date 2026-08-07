@@ -19,6 +19,9 @@ platform gate, but no committed `validation-artifacts` or release-linked M1/M2
 and M3/M4 manifests exist at this revision. Consequently Accelerate, MPS, every
 custom Metal kernel, Metal timestamps, and Metal bandwidth remain real-device
 unverified. A successful Apple target build is only compile evidence.
+`scripts/verify_macos_archives.py` independently revalidates a candidate archive
+pair instead of trusting manifest status, but the verifier itself is likewise
+not hardware evidence and cannot replace producing those two archives.
 
 ## Phase-by-phase roadmap audit
 

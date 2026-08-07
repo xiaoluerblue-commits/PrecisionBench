@@ -14,6 +14,8 @@
 Apple Silicon platform gate 使用 [`MACOS_VALIDATION.md`](MACOS_VALIDATION.md) 的
 versioned manifest 协议：M1/M2 与 M3/M4 各需至少一份 full 归档；unsupported 是能力
 证据但不计作通过，Linux dry-run 和 Apple target 交叉编译均不构成实机验证。
+两份候选归档必须再由 `scripts/verify_macos_archives.py` 离线重验固定 case 矩阵和原始
+报告证据；manifest 自称 passed 不能单独关闭 platform gate。
 
 ## Phase 0 — 基准基础设施（已完成）
 

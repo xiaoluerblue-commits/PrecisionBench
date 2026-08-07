@@ -27,6 +27,14 @@ cargo run --release -- gemm --backend auto --m 256 --n 256 --k 256 \
 python3 scripts/validate_macos.py --profile full
 ```
 
+两类机器的归档都收集完成后，用离线验证器复核原始证据，而非只查看 manifest 汇总：
+
+```bash
+python3 scripts/verify_macos_archives.py /path/to/m1-m2 /path/to/m3-m4
+```
+
+详见 [macOS 实机验收协议](docs/MACOS_VALIDATION.md)。
+
 该协议要求分别在 M1/M2 与 M3/M4 至少各运行一份 full 归档。任何 unsupported 都会
 得到非零退出码和 `incomplete-unsupported` 状态，不会伪装成通过；Linux dry-run 只
 检查 case matrix，明确记录 `platform_verified=false`。详见
