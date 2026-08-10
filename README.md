@@ -284,7 +284,7 @@ semantics/unit 和完整 quantization identity 完全相同，且两侧 validati
 有效时才输出差值。不同 group size 也不兼容；bandwidth、decode、未知 schema 和不完整
 device timing 会被拒绝。
 
-多个同版本、同 profile 的 assessment 目录可以直接生成机器矩阵。输入顺序中的第一个
+多个同 assessment schema、同 profile 的 assessment 目录可以直接生成机器矩阵。输入顺序中的第一个
 目录默认作为 speedup baseline，也可以通过 `--baseline` 选择其他下标：
 
 ```bash
@@ -299,8 +299,21 @@ precision-bench compare \
 `summary.md`。聚合器要求所有输入使用相同 assessment schema 和 profile；工具版本可以
 不同并会逐机器保留，但仍必须通过下面的完整语义兼容检查。聚合器要求相同的
 case 集合和结构化 case identity，并复核 raw schema-v8 wall samples；供电或 Low Power
-Mode execution context 不一致时拒绝比较。每台机器的公开标签只由实际探测的芯片名称和
+Mode execution context 不一致时会明确警告但继续比较。每台机器的公开标签只由实际探测的芯片名称和
 内存容量生成，不包含用户名或主机名。
+
+无需 clone 仓库即可与已经合并的公开结果比较。先列出 catalog，再按 assessment ID 或
+设备标签选择；设备标签存在多次运行时，自动选择相同 profile/schema 中最新的一份：
+
+```bash
+precision-bench compare --list-published
+precision-bench compare precisionbench-results \
+  --published apple-m1-pro-16gb \
+  --published apple-m4-pro-24gb
+```
+
+公开 catalog 只包含已合并并由 Pages 发布的数据。CLI 会下载完整 assessment 文件到缓存，
+逐项校验大小和 SHA-256 后再复用本地 compare 语义；开放中的 PR 不会进入官方比较源。
 
 准备提交 GitHub 前，先生成经过检查的新目录，不要直接提交本地
 `precisionbench-results`：
@@ -308,13 +321,33 @@ Mode execution context 不一致时拒绝比较。每台机器的公开标签只
 ```bash
 precision-bench prepare-public-results \
   precisionbench-results \
-  results/apple-m4-pro/48gb/0.1.0-standard
+  public-safe-results
 ```
 
 该命令只接受 assessment bundle，复核 raw reports，拒绝隐私字段、绝对路径和不安全的
 raw 路径，然后复制 `report.json`、`environment.json`、可选 `summary.md`、被引用的 raw
 reports，并生成 `metadata.json`。包含 `uname -a`、日志和本机 binary 路径的 full macOS
 validation archive 不属于这个公开流程，仍应先单独脱敏或作为受控 release evidence。
+
+普通用户可以直接生成并投稿，无需 clone、fork 或执行 Git 命令。投稿依赖已登录的 GitHub
+CLI，第一次使用先执行 `gh auth login`：
+
+```bash
+precision-bench assess --profile standard --submit
+# 非交互环境显式确认公开授权
+precision-bench assess --profile standard --submit --yes
+
+# 对已有 assessment 投稿；先 dry-run 可确认目标路径且不会联系 GitHub
+precision-bench submit precisionbench-results --dry-run
+precision-bench submit precisionbench-results --yes
+```
+
+CLI 先生成匿名内容摘要 `assessment_id`，并使用
+`results/<device>/<memory>/<release>/<profile>/<assessment-id>/`，避免多人结果互相覆盖。
+源码 revision、二进制 SHA-256、工具版本及公开授权保存在 `metadata.json`，不会拼入 release
+目录名。正式投稿通过 GitHub API 创建/复用用户 fork、分支、commit 和上游 PR；token 由
+`gh` 管理，不写入命令参数、报告或日志。CI 只能验证结构、隐私、原始样本与统计一致性，
+不能替代投稿机器上的真实硬件复测；只有审查合并后的数据进入官方 catalog。
 
 - 浮点 dense GEMM 的 `GFLOP/s` 按逻辑工作量 `2 × M × N × K` 计算。
 - `dense-gemm` 仅表示输入已经是执行算子直接消费的矩阵格式；W8A8/INT32 exact

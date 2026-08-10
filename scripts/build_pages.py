@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -24,6 +25,69 @@ def load_json(path: pathlib.Path) -> dict[str, Any]:
 
 def finite_positive(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def catalog_file(bundle: pathlib.Path, relative_path: str) -> dict[str, Any]:
+    """Return integrity metadata for a safe, bundle-relative regular file."""
+    relative = pathlib.PurePosixPath(relative_path)
+    if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+        raise ValueError(f"{bundle}: unsafe catalog file path: {relative_path}")
+    path = bundle.joinpath(*relative.parts)
+    try:
+        path.resolve(strict=True).relative_to(bundle.resolve())
+    except (FileNotFoundError, ValueError) as error:
+        raise ValueError(f"{bundle}: catalog file is missing or outside bundle: {relative_path}") from error
+    if not path.is_file():
+        raise ValueError(f"{bundle}: catalog path is not a file: {relative_path}")
+    contents = path.read_bytes()
+    return {
+        "path": relative.as_posix(),
+        "sha256": hashlib.sha256(contents).hexdigest(),
+        "size_bytes": len(contents),
+    }
+
+
+def catalog_assessment(
+    metadata_path: pathlib.Path, results_root: pathlib.Path
+) -> dict[str, Any]:
+    bundle = metadata_path.parent
+    metadata = load_json(metadata_path)
+    report = load_json(bundle / "report.json")
+    relative = bundle.relative_to(results_root).as_posix()
+
+    file_names = [
+        name for name in ("metadata.json", "report.json", "environment.json", "summary.md")
+        if (bundle / name).is_file()
+    ]
+    cases = report.get("cases")
+    if not isinstance(cases, list):
+        raise ValueError(f"{bundle / 'report.json'}: cases must be an array")
+    for case in cases:
+        if not isinstance(case, dict) or case.get("status") != "completed":
+            continue
+        raw_report = case.get("raw_report")
+        if not isinstance(raw_report, str) or not raw_report:
+            raise ValueError(f"{bundle / 'report.json'}: completed case has no raw_report")
+        raw_path = pathlib.PurePosixPath(raw_report)
+        if raw_path.is_absolute() or ".." in raw_path.parts:
+            raise ValueError(f"{bundle / 'report.json'}: unsafe raw_report path: {raw_report}")
+        file_names.append(raw_report)
+
+    # Sorting and de-duplication make the catalog byte-stable across runs.
+    files = [catalog_file(bundle, name) for name in sorted(set(file_names))]
+    assessment_id = metadata.get("assessment_id")
+    if not isinstance(assessment_id, str) or not assessment_id:
+        assessment_id = hashlib.sha256(relative.encode("utf-8")).hexdigest()
+    return {
+        "assessment_id": assessment_id,
+        "device_label": metadata.get("device_label"),
+        "tool_version": metadata.get("precisionbench_tool_version"),
+        "assessment_schema_version": report.get("schema_version"),
+        "profile": metadata.get("profile"),
+        "generated_unix_seconds": report.get("generated_unix_seconds"),
+        "source_path": f"results/{relative}",
+        "files": files,
+    }
 
 
 def result_bundle(metadata_path: pathlib.Path, results_root: pathlib.Path) -> dict[str, Any]:
@@ -93,6 +157,25 @@ def build(output: pathlib.Path, results_root: pathlib.Path) -> dict[str, Any]:
     (output / "data.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    assessments = [catalog_assessment(path, results_root) for path in metadata_files]
+    catalog = {
+        "catalog_schema_version": 1,
+        "repository_revision": os.environ.get("GITHUB_SHA", "local"),
+        "assessments": assessments,
+    }
+    (output / "catalog.json").write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    # Publish only the integrity-listed public assessment files. The CLI resolves
+    # these paths relative to catalog.json and verifies every byte before use.
+    for assessment in assessments:
+        relative_source = pathlib.PurePosixPath(assessment["source_path"])
+        source = results_root.joinpath(*relative_source.parts[1:])
+        destination = output / assessment["source_path"]
+        for file in assessment["files"]:
+            target = destination / file["path"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / file["path"], target)
     return payload
 
 

@@ -1,5 +1,7 @@
 use std::{fs, path::Path, process::Command};
 
+use sha2::{Digest, Sha256};
+
 fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_precision-bench"))
 }
@@ -210,8 +212,98 @@ fn prepare_public_results_copies_only_assessment_evidence() {
     let metadata: serde_json::Value =
         serde_json::from_slice(&fs::read(output.join("metadata.json")).unwrap()).unwrap();
     assert_eq!(metadata["device_label"], "apple-m3-pro-36gb");
+    assert_eq!(metadata["assessment_id"].as_str().unwrap().len(), 64);
+    assert_eq!(metadata["binary_sha256"].as_str().unwrap().len(), 64);
     assert_eq!(metadata["publication_consent"], true);
     assert!(output.join("raw/gemm-metal.json").is_file());
+}
+
+#[test]
+fn submit_dry_run_prepares_anonymous_versioned_destination_without_github() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = directory.path().join("input");
+    assessment(&input, "Apple M3 Pro", 18, 150.0);
+
+    let result = binary()
+        .arg("submit")
+        .arg(&input)
+        .arg("--dry-run")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(stdout.contains(&format!(
+        "results/apple-m3-pro/18gb/{}/standard/",
+        env!("CARGO_PKG_VERSION")
+    )));
+    assert!(stdout.contains("Dry run complete; GitHub was not contacted"));
+}
+
+#[test]
+fn compare_downloads_verified_published_assessment_from_catalog() {
+    let directory = tempfile::tempdir().unwrap();
+    let local = directory.path().join("local");
+    let remote = directory.path().join("results/apple-m4-pro/run-id");
+    let output = directory.path().join("comparison");
+    assessment(&local, "Apple M1 Pro", 16, 100.0);
+    assessment(&remote, "Apple M4 Pro", 24, 220.0);
+    let files = ["environment.json", "report.json", "raw/gemm-metal.json"]
+        .into_iter()
+        .map(|path| {
+            let bytes = fs::read(remote.join(path)).unwrap();
+            serde_json::json!({
+                "path": path,
+                "sha256": format!("{:x}", Sha256::digest(&bytes)),
+                "size_bytes": bytes.len()
+            })
+        })
+        .collect::<Vec<_>>();
+    let catalog = serde_json::json!({
+        "catalog_schema_version": 1,
+        "repository_revision": "fixture",
+        "assessments": [{
+            "assessment_id": "m4-fixture",
+            "device_label": "apple-m4-pro-24gb",
+            "tool_version": "0.1.3",
+            "assessment_schema_version": 1,
+            "profile": "standard",
+            "generated_unix_seconds": 2,
+            "source_path": "results/apple-m4-pro/run-id",
+            "files": files
+        }]
+    });
+    let catalog_path = directory.path().join("catalog.json");
+    fs::write(&catalog_path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+
+    let result = binary()
+        .arg("compare")
+        .arg(&local)
+        .arg("--published")
+        .arg("apple-m4-pro-24gb")
+        .arg("--catalog-url")
+        .arg(format!("file://{}", catalog_path.display()))
+        .arg("--cache-dir")
+        .arg(directory.path().join("cache"))
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let comparison: serde_json::Value =
+        serde_json::from_slice(&fs::read(output.join("comparison.json")).unwrap()).unwrap();
+    assert_eq!(comparison["machines"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        comparison["cases"][0]["measurements"][1]["speedup_vs_baseline"],
+        2.2
+    );
 }
 
 #[test]

@@ -51,6 +51,30 @@ schema 判断评估算法是否兼容，不要求 `tool_version` 完全一致。
 算法兼容的报告进行比较。公开结果目录建议只使用报告中的 release 版本（例如 `0.1.3`）；
 源码 revision 属于 provenance，应记录在 `metadata.json` 等报告文件中，而不是拼入版本目录名。
 
+## 无 clone 投稿与公开结果比较
+
+安装并登录 GitHub CLI 后，可以在 assessment 完成时直接创建数据 PR：
+
+```bash
+gh auth login
+precision-bench assess --profile standard --submit
+```
+
+`--submit` 会复用 public-safe 校验并请求明确的公开授权；自动化环境使用 `--yes`。也可以对
+已有目录运行 `precision-bench submit <assessment> [--dry-run|--yes]`。投稿通过 GitHub API
+创建 fork、Git objects、分支和 PR，不需要本地 clone。新运行使用匿名内容摘要作为末级目录，
+所以同设备、同 release、同 profile 的多人结果不会覆盖。GitHub 凭据完全由 `gh` 管理。
+
+```bash
+precision-bench compare --list-published
+precision-bench compare precisionbench-results --published apple-m3-pro-18gb
+```
+
+官方 Pages 同时发布 schema-v1 catalog 和 catalog 完整列出的公开 assessment 文件。CLI 只
+接受 HTTPS（测试可使用 `file://`），缓存前后均核对文件大小和 SHA-256，并只选择与本地
+assessment profile/schema 相同的条目。Catalog 只来自默认分支已经合并的数据；PR 中未经
+审查的结果不会参与选择。CI 的结构验证也不构成独立硬件复测证据。
+
 ## English report
 
 Use `--language english` to generate an English `summary.md`. JSON field names and raw report

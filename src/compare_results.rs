@@ -7,6 +7,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::{
     cli::{CompareArgs, PreparePublicResultsArgs},
@@ -113,6 +114,13 @@ struct LoadedAssessment {
     completed: BTreeMap<String, CaseInput>,
 }
 
+#[derive(Debug)]
+pub(crate) struct PreparedPublicBundle {
+    pub assessment_id: String,
+    pub device_label: String,
+    pub relative_result_path: PathBuf,
+}
+
 pub(crate) fn run(args: CompareArgs) -> Result<()> {
     if args.baseline >= args.inputs.len() {
         return Err(invalid(format!(
@@ -174,31 +182,45 @@ fn resolve_assessment(path: &Path) -> Result<PathBuf> {
 }
 
 pub(crate) fn prepare_public(args: PreparePublicResultsArgs) -> Result<()> {
-    let loaded = load_assessment(&args.input)?;
-    if args.output.exists() {
+    prepare_public_bundle(&args.input, &args.output, None)?;
+    Ok(())
+}
+
+pub(crate) fn prepare_public_bundle(
+    input: &Path,
+    output: &Path,
+    source_revision: Option<&str>,
+) -> Result<PreparedPublicBundle> {
+    if let Some(revision) = source_revision.filter(|value| !value.trim().is_empty())
+        && (!(7..=64).contains(&revision.len())
+            || !revision.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    {
+        return Err(invalid(
+            "source revision must be a 7-to-64 character hexadecimal commit ID",
+        ));
+    }
+    let loaded = load_assessment(input)?;
+    if output.exists() {
         return Err(invalid(format!(
             "output directory already exists: {}",
-            args.output.display()
+            output.display()
         )));
     }
-    let report = read_json(&args.input.join("report.json"))?;
-    let environment = read_json(&args.input.join("environment.json"))?;
+    let report_path = input.join("report.json");
+    let report_bytes = fs::read(&report_path)?;
+    let assessment_id = hex_digest(&report_bytes);
+    let report: Value = serde_json::from_slice(&report_bytes)?;
+    let environment = read_json(&input.join("environment.json"))?;
     reject_private_data(&report, "report.json")?;
     reject_private_data(&environment, "environment.json")?;
-    fs::create_dir_all(args.output.join("raw"))?;
+    fs::create_dir_all(output.join("raw"))?;
+    fs::copy(input.join("report.json"), output.join("report.json"))?;
     fs::copy(
-        args.input.join("report.json"),
-        args.output.join("report.json"),
+        input.join("environment.json"),
+        output.join("environment.json"),
     )?;
-    fs::copy(
-        args.input.join("environment.json"),
-        args.output.join("environment.json"),
-    )?;
-    if args.input.join("summary.md").is_file() {
-        fs::copy(
-            args.input.join("summary.md"),
-            args.output.join("summary.md"),
-        )?;
+    if input.join("summary.md").is_file() {
+        fs::copy(input.join("summary.md"), output.join("summary.md"))?;
     }
     for case in loaded.completed.values() {
         let relative = case
@@ -206,13 +228,14 @@ pub(crate) fn prepare_public(args: PreparePublicResultsArgs) -> Result<()> {
             .as_deref()
             .ok_or_else(|| invalid(format!("completed case {} has no raw report", case.id)))?;
         validate_relative_raw_path(relative)?;
-        let source = args.input.join(relative);
+        let source = input.join(relative);
         let raw = read_json(&source)?;
         reject_private_data(&raw, relative)?;
-        fs::copy(source, args.output.join(relative))?;
+        fs::copy(source, output.join(relative))?;
     }
-    let metadata = serde_json::json!({
+    let mut metadata = serde_json::json!({
         "public_schema_version": 1,
+        "assessment_id": assessment_id,
         "device_label": loaded.label,
         "chip_or_cpu": loaded.input.hardware.chip_or_cpu,
         "memory_bytes": loaded.input.hardware.memory_bytes,
@@ -221,9 +244,57 @@ pub(crate) fn prepare_public(args: PreparePublicResultsArgs) -> Result<()> {
         "publication_consent": true,
         "source_kind": "assessment"
     });
-    write_json(&args.output.join("metadata.json"), &metadata)?;
-    println!("Public-safe assessment copy: {}", args.output.display());
-    Ok(())
+    if let Some(revision) = source_revision.filter(|value| !value.trim().is_empty()) {
+        metadata["source_revision"] = Value::String(revision.to_owned());
+    }
+    if let Ok(executable) = std::env::current_exe()
+        && let Ok(bytes) = fs::read(executable)
+    {
+        metadata["binary_sha256"] = Value::String(hex_digest(&bytes));
+    }
+    write_json(&output.join("metadata.json"), &metadata)?;
+    let relative_result_path = publication_path(&loaded, &assessment_id)?;
+    println!("Public-safe assessment copy: {}", output.display());
+    Ok(PreparedPublicBundle {
+        assessment_id,
+        device_label: loaded.label,
+        relative_result_path,
+    })
+}
+
+fn publication_path(loaded: &LoadedAssessment, assessment_id: &str) -> Result<PathBuf> {
+    let chip = loaded
+        .input
+        .hardware
+        .chip_or_cpu
+        .to_ascii_lowercase()
+        .replace([' ', '_'], "-");
+    let memory = loaded
+        .input
+        .hardware
+        .memory_bytes
+        .map(|bytes| format!("{}gb", bytes / 1024 / 1024 / 1024))
+        .unwrap_or_else(|| "unknown-memory".to_owned());
+    let values = [
+        chip.as_str(),
+        memory.as_str(),
+        loaded.input.tool_version.as_str(),
+        loaded.input.profile.as_str(),
+        assessment_id,
+    ];
+    if values.iter().any(|value| {
+        value.is_empty() || *value == "." || *value == ".." || value.contains(['/', '\\'])
+    }) {
+        return Err(invalid(
+            "assessment metadata cannot form a safe publication path",
+        ));
+    }
+    Ok(values.iter().collect())
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn load_assessment(path: &Path) -> Result<LoadedAssessment> {

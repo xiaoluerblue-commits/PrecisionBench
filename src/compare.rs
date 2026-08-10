@@ -89,7 +89,48 @@ struct MetricDelta {
     operation_rate_unit: String,
 }
 
-pub(crate) fn run(args: CompareArgs) -> Result<()> {
+pub(crate) fn run(mut args: CompareArgs) -> Result<()> {
+    if args.list_published || !args.published.is_empty() {
+        let catalog = crate::published::read_catalog(&args.catalog_url)
+            .map_err(|error| invalid(error.to_string()))?;
+        if args.list_published {
+            println!("ASSESSMENT ID\tDEVICE\tVERSION\tPROFILE\tGENERATED");
+            for entry in catalog.entries() {
+                println!(
+                    "{}\t{}\t{}\t{}\t{}",
+                    entry.assessment_id,
+                    entry.device_label,
+                    entry.tool_version,
+                    entry.profile,
+                    entry.generated_unix_seconds
+                );
+            }
+            return Ok(());
+        }
+        if args.inputs.len() != 1 || !args.inputs[0].is_dir() {
+            return Err(invalid(
+                "published comparison requires exactly one local assessment directory",
+            ));
+        }
+        let (profile, assessment_schema) = local_assessment_contract(&args.inputs[0])?;
+        let cache = args
+            .cache_dir
+            .clone()
+            .unwrap_or_else(default_published_cache);
+        for selector in &args.published {
+            let entry = catalog
+                .select_compatible(selector, &profile, assessment_schema)
+                .map_err(|error| invalid(error.to_string()))?;
+            let directory = crate::published::download_assessment(&args.catalog_url, entry, &cache)
+                .map_err(|error| invalid(error.to_string()))?;
+            args.inputs.push(directory);
+        }
+    }
+    if args.inputs.len() < 2 {
+        return Err(invalid(
+            "compare requires two inputs, or one local assessment with --published",
+        ));
+    }
     let directory_count = args.inputs.iter().filter(|path| path.is_dir()).count();
     if directory_count == args.inputs.len() {
         return crate::compare_results::run(args);
@@ -124,6 +165,57 @@ pub(crate) fn run(args: CompareArgs) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn default_published_cache() -> PathBuf {
+    if let Some(path) = std::env::var_os("PRECISIONBENCH_CACHE_DIR") {
+        return PathBuf::from(path).join("published");
+    }
+    if cfg!(target_os = "macos")
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join("Library/Caches/PrecisionBench/published");
+    }
+    if let Some(cache) = std::env::var_os("XDG_CACHE_HOME") {
+        return PathBuf::from(cache).join("precision-bench/published");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".cache/precision-bench/published");
+    }
+    std::env::temp_dir().join("precisionbench-published-cache")
+}
+
+fn local_assessment_contract(path: &Path) -> Result<(String, u32)> {
+    let report = if path.join("report.json").is_file() {
+        path.join("report.json")
+    } else {
+        let mut candidates = std::fs::read_dir(path)?
+            .filter_map(std::result::Result::ok)
+            .map(|entry| entry.path().join("report.json"))
+            .filter(|candidate| candidate.is_file())
+            .collect::<Vec<_>>();
+        candidates.sort();
+        match candidates.as_slice() {
+            [only] => only.clone(),
+            _ => {
+                return Err(invalid(
+                    "local assessment must contain report.json directly or in one profile directory",
+                ));
+            }
+        }
+    };
+    let value: serde_json::Value = serde_json::from_reader(File::open(report)?)?;
+    let profile = value
+        .get("profile")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| invalid("local assessment report has no profile"))?;
+    let schema = value
+        .get("schema_version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| invalid("local assessment report has no valid schema_version"))?;
+    Ok((profile.to_owned(), schema))
 }
 
 fn read_gemm(path: &Path) -> Result<GemmReportInput> {

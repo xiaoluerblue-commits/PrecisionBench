@@ -10,8 +10,11 @@ mod end_to_end;
 mod error;
 pub mod format;
 mod hardware;
+mod publish_workflow;
+mod published;
 mod report;
 mod report_plot;
+mod submission;
 mod suite;
 
 use std::process::ExitCode;
@@ -33,7 +36,24 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Assess(args) => assessment::run(args),
+        Command::Assess(args) => {
+            let submit = args.submit;
+            let yes = args.yes;
+            let dry_run = args.submit_dry_run;
+            let output = args.output.clone();
+            assessment::run(args)?;
+            if submit {
+                publish_workflow::submit_assessment(
+                    &output,
+                    "kingfs/PrecisionBench",
+                    "master",
+                    None,
+                    yes,
+                    dry_run,
+                )?;
+            }
+            Ok(())
+        }
         Command::Info(args) => {
             let hardware = hardware::HardwareInfo::detect();
             if args.json {
@@ -49,6 +69,7 @@ fn run() -> Result<()> {
         Command::Suite(args) => suite::run(args),
         Command::Compare(args) => compare::run(args),
         Command::PreparePublicResults(args) => compare_results::prepare_public(args),
+        Command::Submit(args) => publish_workflow::run(args),
         Command::EndToEnd(args) => end_to_end::run(args),
     }
 }

@@ -27,6 +27,8 @@ pub enum Command {
     Compare(CompareArgs),
     /// Validate and copy an assessment bundle into a public-safe directory.
     PreparePublicResults(PreparePublicResultsArgs),
+    /// Publish a completed assessment as a GitHub pull request without cloning the repository.
+    Submit(SubmitArgs),
     /// Measure an explicitly scoped allocation-to-result GEMM scenario.
     EndToEnd(EndToEndArgs),
 }
@@ -45,6 +47,15 @@ pub struct AssessArgs {
     /// Deterministic input seed recorded in every report.
     #[arg(long, default_value_t = 0x5eed_u64)]
     pub seed: u64,
+    /// Prepare the completed assessment and open a GitHub pull request.
+    #[arg(long)]
+    pub submit: bool,
+    /// Confirm publication consent without an interactive prompt (requires --submit).
+    #[arg(long, requires = "submit")]
+    pub yes: bool,
+    /// Validate and show the publication plan without contacting GitHub (requires --submit).
+    #[arg(long = "dry-run", requires = "submit")]
+    pub submit_dry_run: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
@@ -98,9 +109,24 @@ pub enum EndToEndBackendKind {
 
 #[derive(Clone, Debug, Args)]
 pub struct CompareArgs {
-    /// Two raw GEMM JSON reports, or two or more assessment result directories.
-    #[arg(required = true, num_args = 2..)]
+    /// Two raw reports/directories, or one local assessment with --published.
+    #[arg(num_args = 0..)]
     pub inputs: Vec<PathBuf>,
+    /// Compare against a merged assessment ID or device label from the published catalog.
+    #[arg(long = "published")]
+    pub published: Vec<String>,
+    /// List assessments in the published catalog and exit.
+    #[arg(long)]
+    pub list_published: bool,
+    /// Published catalog URL (HTTPS, or file:// for offline use).
+    #[arg(
+        long,
+        default_value = "https://yongzhen.wang/PrecisionBench/catalog.json"
+    )]
+    pub catalog_url: String,
+    /// Cache directory for verified published assessments.
+    #[arg(long)]
+    pub cache_dir: Option<PathBuf>,
     /// Print the comparison as JSON instead of human-readable text.
     #[arg(long)]
     pub json: bool,
@@ -121,6 +147,27 @@ pub struct PreparePublicResultsArgs {
     pub input: PathBuf,
     /// New directory receiving the validated public copy.
     pub output: PathBuf,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct SubmitArgs {
+    /// Completed PrecisionBench assessment directory.
+    pub input: PathBuf,
+    /// Confirm publication consent without an interactive prompt.
+    #[arg(long)]
+    pub yes: bool,
+    /// Validate and show the publication plan without contacting GitHub.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// GitHub repository receiving the pull request.
+    #[arg(long, default_value = "kingfs/PrecisionBench")]
+    pub repository: String,
+    /// Upstream base branch.
+    #[arg(long, default_value = "master")]
+    pub base: String,
+    /// Optional source revision recorded as provenance in metadata.json.
+    #[arg(long)]
+    pub source_revision: Option<String>,
 }
 
 #[derive(Clone, Debug, Args)]
