@@ -121,7 +121,7 @@ pub struct CompareArgs {
     /// Published catalog URL (HTTPS, or file:// for offline use).
     #[arg(
         long,
-        default_value = "https://yongzhen.wang/PrecisionBench/catalog.json"
+        default_value = "https://kingfs.github.io/PrecisionBench/catalog.json"
     )]
     pub catalog_url: String,
     /// Cache directory for verified published assessments.
