@@ -1,0 +1,12 @@
+{
+  "assessment_id": "5d90170cbe85dae500b14608312f1e9081563608a81d631e64eaad5ac3805de3",
+  "binary_sha256": "f3d372d4db104fd98f45b583282eeda2901f4099f09b040597b89c87c5ba4491",
+  "chip_or_cpu": "Apple M3 Pro",
+  "device_label": "apple-m3-pro-18gb",
+  "memory_bytes": 19327352832,
+  "precisionbench_tool_version": "0.1.5",
+  "profile": "standard",
+  "public_schema_version": 1,
+  "publication_consent": true,
+  "source_kind": "assessment"
+}

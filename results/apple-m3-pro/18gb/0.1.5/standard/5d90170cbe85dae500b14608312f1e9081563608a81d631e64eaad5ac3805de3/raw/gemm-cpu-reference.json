@@ -1,0 +1,133 @@
+{
+  "backend": {
+    "accumulator_datatype": "FP32",
+    "activation_datatype": "FP32",
+    "compute_datatype": "FP32",
+    "device": "CPU",
+    "execution_mode": "reference",
+    "name": "cpu-reference",
+    "requested": "cpu-reference",
+    "storage_datatype": "FP32",
+    "timing_scope": "synchronous wall"
+  },
+  "device_samples_ms": [],
+  "device_statistics": null,
+  "hardware": {
+    "architecture": "aarch64",
+    "chip_or_cpu": "Apple M3 Pro",
+    "execution_context": {
+      "low_power_mode": {
+        "reason": "parsed lowpowermode from the currently active public pmset settings",
+        "source": "pmset -g",
+        "status": "observed",
+        "value": false
+      },
+      "power_source": {
+        "reason": "parsed the current source from the public pmset command output",
+        "source": "pmset -g batt",
+        "status": "observed",
+        "value": "AC Power"
+      }
+    },
+    "memory_bytes": 19327352832,
+    "metal": {
+      "bf16": {
+        "native_matrix_arithmetic": {
+          "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path",
+          "status": "unknown"
+        },
+        "shader_type": {
+          "evidence": "runtime-source-compile-and-pipeline-creation",
+          "reason": "MSL 3.1 bfloat shader compiled and a compute pipeline was created for the current device",
+          "status": "supported"
+        }
+      },
+      "has_unified_memory": true,
+      "is_headless": false,
+      "is_low_power": false,
+      "max_threadgroup_memory_bytes": 32768,
+      "max_threads_per_threadgroup": [
+        1024,
+        1024,
+        1024
+      ],
+      "name": "Apple M3 Pro",
+      "recommended_max_working_set_bytes": 14302248960,
+      "registry_id": 4294968847,
+      "supported_families": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "apple4",
+        "apple5",
+        "apple6",
+        "apple7",
+        "apple8",
+        "apple9",
+        "mac1",
+        "mac2",
+        "metal3",
+        "metal4"
+      ]
+    },
+    "operating_system": "Darwin 25.5.0"
+  },
+  "metadata": {
+    "schema_version": 8,
+    "tool_version": "0.1.5",
+    "unix_timestamp_seconds": 1786350383
+  },
+  "samples_ms": [
+    71.730917,
+    71.896583,
+    71.900958,
+    71.896875,
+    72.050875,
+    72.090667,
+    72.156083,
+    72.057583,
+    74.54775,
+    72.61158400000001,
+    72.15245900000001,
+    72.178209,
+    72.253334,
+    72.276417
+  ],
+  "statistics": {
+    "coefficient_of_variation": 0.009533287020464177,
+    "count": 14,
+    "max_ms": 74.54775,
+    "mean_ms": 72.27144957142858,
+    "median_ms": 72.12156300000001,
+    "min_ms": 71.730917,
+    "p90_ms": 72.5110339,
+    "p95_ms": 73.2892421,
+    "p99_ms": 74.29604841999999,
+    "stddev_ms": 0.6889844721494314,
+    "trimmed_mean_ms": 72.27144957142858
+  },
+  "validation": {
+    "checked_elements": 64,
+    "max_absolute_error": 2.8724598379881172e-6,
+    "max_relative_error": 8.955942480968811e-6,
+    "rmse": 1.0751219895448043e-6
+  },
+  "workload": {
+    "algorithmic_operation_semantics": "2*M*N*K logical floating-point operations",
+    "algorithmic_operations": 2147483648,
+    "k": 1024,
+    "kind": "dense-gemm",
+    "m": 1024,
+    "measured_duration_seconds": 1.0118002940000002,
+    "measured_runs": 14,
+    "median_giga_operations_per_second": 29.775888911337095,
+    "n": 1024,
+    "operation_rate_unit": "GFLOP/s",
+    "requested_max_runs": 5000,
+    "requested_min_duration_seconds": 1.0,
+    "requested_min_runs": 10,
+    "seed": 24301,
+    "stop_reason": "minimum-runs-and-duration-satisfied",
+    "warmup_runs": 3
+  }
+}
