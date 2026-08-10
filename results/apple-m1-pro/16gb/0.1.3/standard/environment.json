@@ -1,0 +1,57 @@
+{
+  "operating_system": "Darwin 23.5.0",
+  "architecture": "aarch64",
+  "chip_or_cpu": "Apple M1 Pro",
+  "memory_bytes": 17179869184,
+  "metal": {
+    "name": "Apple M1 Pro",
+    "registry_id": 4294969648,
+    "has_unified_memory": true,
+    "is_low_power": false,
+    "is_headless": false,
+    "max_threadgroup_memory_bytes": 32768,
+    "max_threads_per_threadgroup": [
+      1024,
+      1024,
+      1024
+    ],
+    "recommended_max_working_set_bytes": 11453251584,
+    "supported_families": [
+      "apple1",
+      "apple2",
+      "apple3",
+      "apple4",
+      "apple5",
+      "apple6",
+      "apple7",
+      "mac1",
+      "mac2",
+      "metal3"
+    ],
+    "bf16": {
+      "shader_type": {
+        "status": "supported",
+        "reason": "MSL 3.1 bfloat shader compiled and a compute pipeline was created for the current device",
+        "evidence": "runtime-source-compile-and-pipeline-creation"
+      },
+      "native_matrix_arithmetic": {
+        "status": "unknown",
+        "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path"
+      }
+    }
+  },
+  "execution_context": {
+    "power_source": {
+      "status": "observed",
+      "value": "AC Power",
+      "source": "pmset -g batt",
+      "reason": "parsed the current source from the public pmset command output"
+    },
+    "low_power_mode": {
+      "status": "observed",
+      "value": false,
+      "source": "pmset -g",
+      "reason": "parsed lowpowermode from the currently active public pmset settings"
+    }
+  }
+}
