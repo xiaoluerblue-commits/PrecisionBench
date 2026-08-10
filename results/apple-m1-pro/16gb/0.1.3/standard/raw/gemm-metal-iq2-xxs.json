@@ -1,0 +1,194 @@
+{
+  "backend": {
+    "accumulator_datatype": "FP32",
+    "activation_datatype": "FP16",
+    "compute_datatype": "software codebook/sign/scale decode; FP16 activation converted to FP32 multiply",
+    "device": "GPU/Metal",
+    "execution_mode": "fused decode-compute (not native IQ2/2-bit arithmetic)",
+    "name": "custom-metal-ggml-iq2-xxs-fused",
+    "quantization": {
+      "activation_bits": 16,
+      "element_encoding": "256-value/66-byte block_iq2_xxs; little-endian d and qs[32]",
+      "group_axis": "linear row-major KxN storage; final physical block padded outside logical matrix",
+      "group_size": 256,
+      "scale_datatype": "FP16 super-block d plus embedded 4-bit group scales",
+      "scale_layout": "one d per block; one embedded scale per consecutive 32-value group",
+      "scheme": "GGML IQ2_XXS",
+      "specification": "c8e03ce8122b7af76f836d53efde6df1ce5ec437",
+      "weight_bits": 2,
+      "zero_point": 0,
+      "zero_point_policy": "not applicable; pinned grid and sign codebooks"
+    },
+    "requested": "metal-iq2-xxs",
+    "storage_datatype": "pinned GGML IQ2_XXS, complete 66-byte/256-value blocks (2.0625 encoded bits/value)",
+    "timing_scope": "synchronized wall; device time reported separately"
+  },
+  "device_samples_ms": [
+    39.74904166534543,
+    38.602499989792705,
+    38.601958309300244,
+    38.59812498558313,
+    38.598750019446015,
+    38.5975000099279,
+    38.59975002706051,
+    38.59862498939037,
+    38.598750019446015,
+    38.60020835418254,
+    38.59695832943544,
+    39.61616667220369,
+    38.59858331270516,
+    38.59804169042036,
+    38.60900003928691,
+    40.07137502776459,
+    39.89216667832807,
+    39.520125021226704,
+    38.89574995264411,
+    38.81104168249294,
+    38.88854169053957,
+    38.85112499119714,
+    40.34124995814636,
+    40.52899999078363,
+    40.849875018466264,
+    38.600750034675
+  ],
+  "device_statistics": {
+    "coefficient_of_variation": 0.01831168376053358,
+    "count": 26,
+    "max_ms": 40.849875018466264,
+    "mean_ms": 39.09288301768426,
+    "median_ms": 38.60575001453981,
+    "min_ms": 38.59695832943544,
+    "p90_ms": 40.206312492955476,
+    "p95_ms": 40.482062482624315,
+    "p99_ms": 40.769656261545606,
+    "stddev_ms": 0.7158565111073678,
+    "trimmed_mean_ms": 39.04033854632871
+  },
+  "hardware": {
+    "architecture": "aarch64",
+    "chip_or_cpu": "Apple M1 Pro",
+    "execution_context": {
+      "low_power_mode": {
+        "reason": "parsed lowpowermode from the currently active public pmset settings",
+        "source": "pmset -g",
+        "status": "observed",
+        "value": false
+      },
+      "power_source": {
+        "reason": "parsed the current source from the public pmset command output",
+        "source": "pmset -g batt",
+        "status": "observed",
+        "value": "AC Power"
+      }
+    },
+    "memory_bytes": 17179869184,
+    "metal": {
+      "bf16": {
+        "native_matrix_arithmetic": {
+          "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path",
+          "status": "unknown"
+        },
+        "shader_type": {
+          "evidence": "runtime-source-compile-and-pipeline-creation",
+          "reason": "MSL 3.1 bfloat shader compiled and a compute pipeline was created for the current device",
+          "status": "supported"
+        }
+      },
+      "has_unified_memory": true,
+      "is_headless": false,
+      "is_low_power": false,
+      "max_threadgroup_memory_bytes": 32768,
+      "max_threads_per_threadgroup": [
+        1024,
+        1024,
+        1024
+      ],
+      "name": "Apple M1 Pro",
+      "recommended_max_working_set_bytes": 11453251584,
+      "registry_id": 4294969648,
+      "supported_families": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "apple4",
+        "apple5",
+        "apple6",
+        "apple7",
+        "mac1",
+        "mac2",
+        "metal3"
+      ]
+    },
+    "operating_system": "Darwin 23.5.0"
+  },
+  "metadata": {
+    "schema_version": 8,
+    "tool_version": "0.1.3",
+    "unix_timestamp_seconds": 1786329702
+  },
+  "samples_ms": [
+    41.184167,
+    38.998,
+    38.920125,
+    38.871625,
+    38.876292,
+    38.885625,
+    38.885125,
+    38.904374999999995,
+    38.922958,
+    38.894541,
+    38.859249999999996,
+    39.963459,
+    38.948833,
+    38.909791,
+    38.884333,
+    40.389292,
+    40.235416,
+    39.960708,
+    39.139958,
+    39.155417,
+    39.174541,
+    39.091708000000004,
+    40.585,
+    40.799416,
+    41.136584,
+    38.894334
+  ],
+  "statistics": {
+    "coefficient_of_variation": 0.020003082233621086,
+    "count": 26,
+    "max_ms": 41.184167,
+    "mean_ms": 39.441187423076926,
+    "median_ms": 38.9734165,
+    "min_ms": 38.859249999999996,
+    "p90_ms": 40.692208,
+    "p95_ms": 41.052292,
+    "p99_ms": 41.17227125,
+    "stddev_ms": 0.7889453154154694,
+    "trimmed_mean_ms": 39.392810666666655
+  },
+  "validation": {
+    "checked_elements": 64,
+    "max_absolute_error": 0.0,
+    "max_relative_error": 0.0,
+    "rmse": 0.0
+  },
+  "workload": {
+    "algorithmic_operation_semantics": "2*M*N*K equivalent floating operations for decode-compute; not native low-bit arithmetic",
+    "algorithmic_operations": 2147483648,
+    "k": 1024,
+    "kind": "decode-gemm",
+    "m": 1024,
+    "measured_duration_seconds": 1.025470873,
+    "measured_runs": 26,
+    "median_giga_operations_per_second": 55.101241842628816,
+    "n": 1024,
+    "operation_rate_unit": "equivalent GFLOP/s",
+    "requested_max_runs": 5000,
+    "requested_min_duration_seconds": 1.0,
+    "requested_min_runs": 10,
+    "seed": 24301,
+    "stop_reason": "minimum-runs-and-duration-satisfied",
+    "warmup_runs": 3
+  }
+}

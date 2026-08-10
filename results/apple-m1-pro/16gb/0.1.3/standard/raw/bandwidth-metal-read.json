@@ -1,0 +1,178 @@
+{
+  "backend": {
+    "device": "GPU/Metal-unified-memory",
+    "execution_mode": "synchronized-auditable-compute-kernel",
+    "name": "custom-metal-stream-read",
+    "timing_scope": "synchronized wall; command-buffer device time separately",
+    "traffic_scope": "explicit source-read plus destination-write bytes; not hardware-counter DRAM traffic"
+  },
+  "device_samples_ms": [
+    55.49641663674265,
+    54.898916685488075,
+    55.283249996136874,
+    55.359624966513366,
+    55.18045829376206,
+    55.229208315722644,
+    55.09824998443946,
+    54.872625041753054,
+    54.591791646089405,
+    55.27508328668773,
+    54.990708304103464,
+    55.32479169778526,
+    55.30949996318668,
+    53.32141666440293,
+    55.00375002156943,
+    55.273708363529295,
+    55.17520837020129,
+    53.59862500336021
+  ],
+  "device_statistics": {
+    "coefficient_of_variation": 0.010700290535423831,
+    "count": 18,
+    "max_ms": 55.49641663674265,
+    "mean_ms": 54.96018518008188,
+    "median_ms": 55.177833331981674,
+    "min_ms": 53.32141666440293,
+    "p90_ms": 55.33524167840369,
+    "p95_ms": 55.38014371704776,
+    "p99_ms": 55.47316205280367,
+    "stddev_ms": 0.5880899493075713,
+    "trimmed_mean_ms": 54.96018518008188
+  },
+  "hardware": {
+    "architecture": "aarch64",
+    "chip_or_cpu": "Apple M1 Pro",
+    "execution_context": {
+      "low_power_mode": {
+        "reason": "parsed lowpowermode from the currently active public pmset settings",
+        "source": "pmset -g",
+        "status": "observed",
+        "value": false
+      },
+      "power_source": {
+        "reason": "parsed the current source from the public pmset command output",
+        "source": "pmset -g batt",
+        "status": "observed",
+        "value": "AC Power"
+      }
+    },
+    "memory_bytes": 17179869184,
+    "metal": {
+      "bf16": {
+        "native_matrix_arithmetic": {
+          "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path",
+          "status": "unknown"
+        },
+        "shader_type": {
+          "evidence": "runtime-source-compile-and-pipeline-creation",
+          "reason": "MSL 3.1 bfloat shader compiled and a compute pipeline was created for the current device",
+          "status": "supported"
+        }
+      },
+      "has_unified_memory": true,
+      "is_headless": false,
+      "is_low_power": false,
+      "max_threadgroup_memory_bytes": 32768,
+      "max_threads_per_threadgroup": [
+        1024,
+        1024,
+        1024
+      ],
+      "name": "Apple M1 Pro",
+      "recommended_max_working_set_bytes": 11453251584,
+      "registry_id": 4294969648,
+      "supported_families": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "apple4",
+        "apple5",
+        "apple6",
+        "apple7",
+        "mac1",
+        "mac2",
+        "metal3"
+      ]
+    },
+    "operating_system": "Darwin 23.5.0"
+  },
+  "metadata": {
+    "schema_version": 8,
+    "tool_version": "0.1.3",
+    "unix_timestamp_seconds": 1786329709
+  },
+  "sample_gb_per_second": [
+    4.814485655848735,
+    4.525381626916057,
+    4.831727020297809,
+    4.820660301924912,
+    4.843747801970582,
+    4.832814465518922,
+    4.847126072716104,
+    4.863618276541783,
+    4.882841933415491,
+    4.475761193656564,
+    4.858054700189573,
+    4.816047534354166,
+    4.527617432721896,
+    5.010013028792646,
+    4.853366528579144,
+    4.830071609308895,
+    4.844173838549781,
+    4.985680153917558
+  ],
+  "samples_ms": [
+    55.755791,
+    59.317750000000004,
+    55.556834,
+    55.684375,
+    55.418957999999996,
+    55.544333,
+    55.380333,
+    55.192541999999996,
+    54.97525,
+    59.975375,
+    55.25575,
+    55.737709,
+    59.288458000000006,
+    53.579792,
+    55.309125,
+    55.575874999999996,
+    55.414084,
+    53.841291
+  ],
+  "statistics": {
+    "coefficient_of_variation": 0.031470075553816125,
+    "count": 18,
+    "max_ms": 59.975375,
+    "mean_ms": 55.93353472222223,
+    "median_ms": 55.4816455,
+    "min_ms": 53.579792,
+    "p90_ms": 59.297245600000004,
+    "p95_ms": 59.416393750000005,
+    "p99_ms": 59.86357875,
+    "stddev_ms": 1.760232563700331,
+    "trimmed_mean_ms": 55.93353472222223
+  },
+  "validation": {
+    "method": "backend-specific post-sample sentinel/checksum validation",
+    "status": "passed"
+  },
+  "workload": {
+    "allocated_working_set_bytes": 268435456,
+    "kind": "streaming-bandwidth",
+    "measured_bytes_definition": "one explicit source read per u64 element",
+    "measured_bytes_per_run": 268435456,
+    "measured_duration_seconds": 1.006803625,
+    "measured_runs": 18,
+    "median_gb_per_second": 4.83827495707567,
+    "operation": "read",
+    "requested_max_runs": 5000,
+    "requested_min_duration_seconds": 1.0,
+    "requested_min_runs": 10,
+    "requested_working_set_bytes": 268435456,
+    "seed": 24301,
+    "stop_reason": "minimum-runs-and-duration-satisfied",
+    "warmup_runs": 3
+  }
+}

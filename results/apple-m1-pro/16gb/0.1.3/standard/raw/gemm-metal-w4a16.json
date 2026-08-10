@@ -1,0 +1,190 @@
+{
+  "backend": {
+    "accumulator_datatype": "FP32",
+    "activation_datatype": "FP16",
+    "compute_datatype": "software INT4 decode to FP32 multiply with FP16 activation",
+    "device": "GPU/Metal",
+    "execution_mode": "fused decode-compute (not native INT4)",
+    "name": "custom-metal-w4a16-fused",
+    "quantization": {
+      "activation_bits": 16,
+      "element_encoding": "signed two's-complement nibble, low nibble first",
+      "group_axis": "K, independently per output column",
+      "group_size": 32,
+      "scale_datatype": "FP32",
+      "scale_layout": "[column][ceil(K/group_size)]",
+      "scheme": "W4A16 group-wise signed symmetric",
+      "specification": "PrecisionBench signed-symmetric group-wise INT4",
+      "weight_bits": 4,
+      "zero_point": 0,
+      "zero_point_policy": "signed-symmetric"
+    },
+    "requested": "metal-w4a16",
+    "storage_datatype": "packed signed INT4, per-column K-group FP32 scale",
+    "timing_scope": "synchronized wall; device time reported separately"
+  },
+  "device_samples_ms": [
+    41.29512497456744,
+    42.5650833058171,
+    41.29612498218194,
+    41.29658330930397,
+    41.29800002556294,
+    43.70420833583921,
+    41.29645833745599,
+    41.29483335418627,
+    41.29737499170005,
+    41.29737499170005,
+    41.29958333214745,
+    41.29562497837469,
+    42.251499951817095,
+    41.29837499931455,
+    41.296958341263235,
+    41.2961250403896,
+    41.29645833745599,
+    42.77349996846169,
+    43.12716668937355,
+    43.97912503918633,
+    41.29633336560801,
+    41.29704169463366,
+    42.21312497975305,
+    45.04012502729893
+  ],
+  "device_statistics": {
+    "coefficient_of_variation": 0.025435991659072534,
+    "count": 24,
+    "max_ms": 45.04012502729893,
+    "mean_ms": 41.93342534805803,
+    "median_ms": 41.29737499170005,
+    "min_ms": 41.29483335418627,
+    "p90_ms": 43.531095841899514,
+    "p95_ms": 43.93788753368426,
+    "p99_ms": 44.79609503003303,
+    "stddev_ms": 1.0666182573895449,
+    "trimmed_mean_ms": 41.82123863508671
+  },
+  "hardware": {
+    "architecture": "aarch64",
+    "chip_or_cpu": "Apple M1 Pro",
+    "execution_context": {
+      "low_power_mode": {
+        "reason": "parsed lowpowermode from the currently active public pmset settings",
+        "source": "pmset -g",
+        "status": "observed",
+        "value": false
+      },
+      "power_source": {
+        "reason": "parsed the current source from the public pmset command output",
+        "source": "pmset -g batt",
+        "status": "observed",
+        "value": "AC Power"
+      }
+    },
+    "memory_bytes": 17179869184,
+    "metal": {
+      "bf16": {
+        "native_matrix_arithmetic": {
+          "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path",
+          "status": "unknown"
+        },
+        "shader_type": {
+          "evidence": "runtime-source-compile-and-pipeline-creation",
+          "reason": "MSL 3.1 bfloat shader compiled and a compute pipeline was created for the current device",
+          "status": "supported"
+        }
+      },
+      "has_unified_memory": true,
+      "is_headless": false,
+      "is_low_power": false,
+      "max_threadgroup_memory_bytes": 32768,
+      "max_threads_per_threadgroup": [
+        1024,
+        1024,
+        1024
+      ],
+      "name": "Apple M1 Pro",
+      "recommended_max_working_set_bytes": 11453251584,
+      "registry_id": 4294969648,
+      "supported_families": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "apple4",
+        "apple5",
+        "apple6",
+        "apple7",
+        "mac1",
+        "mac2",
+        "metal3"
+      ]
+    },
+    "operating_system": "Darwin 23.5.0"
+  },
+  "metadata": {
+    "schema_version": 8,
+    "tool_version": "0.1.3",
+    "unix_timestamp_seconds": 1786329698
+  },
+  "samples_ms": [
+    41.554583,
+    42.767458,
+    41.547417,
+    41.5215,
+    41.53825,
+    43.930125000000004,
+    41.606125,
+    41.649041,
+    41.539416,
+    41.549167,
+    41.607625,
+    41.565583000000004,
+    42.471042,
+    41.775833999999996,
+    41.563207999999996,
+    41.572667,
+    41.629792,
+    43.088333,
+    43.447667,
+    44.233917,
+    41.583375,
+    41.553042,
+    42.478625,
+    45.275707999999995
+  ],
+  "statistics": {
+    "coefficient_of_variation": 0.024954785396104406,
+    "count": 24,
+    "max_ms": 45.275707999999995,
+    "mean_ms": 42.21039583333334,
+    "median_ms": 41.606875,
+    "min_ms": 41.5215,
+    "p90_ms": 43.7853876,
+    "p95_ms": 44.1883482,
+    "p99_ms": 45.03609606999999,
+    "stddev_ms": 1.053351369505453,
+    "trimmed_mean_ms": 42.102376909090914
+  },
+  "validation": {
+    "checked_elements": 64,
+    "max_absolute_error": 0.0,
+    "max_relative_error": 0.0,
+    "rmse": 0.0
+  },
+  "workload": {
+    "algorithmic_operation_semantics": "2*M*N*K equivalent floating operations for decode-compute; not native low-bit arithmetic",
+    "algorithmic_operations": 2147483648,
+    "k": 1024,
+    "kind": "decode-gemm",
+    "m": 1024,
+    "measured_duration_seconds": 1.0130495000000002,
+    "measured_runs": 24,
+    "median_giga_operations_per_second": 51.61367317300326,
+    "n": 1024,
+    "operation_rate_unit": "equivalent GFLOP/s",
+    "requested_max_runs": 5000,
+    "requested_min_duration_seconds": 1.0,
+    "requested_min_runs": 10,
+    "seed": 24301,
+    "stop_reason": "minimum-runs-and-duration-satisfied",
+    "warmup_runs": 3
+  }
+}
