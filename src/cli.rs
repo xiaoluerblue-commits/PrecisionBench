@@ -56,6 +56,9 @@ pub struct AssessArgs {
     /// Validate and show the publication plan without contacting GitHub (requires --submit).
     #[arg(long = "dry-run", requires = "submit")]
     pub submit_dry_run: bool,
+    /// GitHub token used only for submission (prefer GH_TOKEN to avoid shell history).
+    #[arg(long, requires = "submit", value_name = "TOKEN")]
+    pub github_token: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum, serde::Serialize)]
@@ -168,6 +171,9 @@ pub struct SubmitArgs {
     /// Optional source revision recorded as provenance in metadata.json.
     #[arg(long)]
     pub source_revision: Option<String>,
+    /// GitHub token used for this submission (prefer GH_TOKEN to avoid shell history).
+    #[arg(long, value_name = "TOKEN")]
+    pub github_token: Option<String>,
 }
 
 #[derive(Clone, Debug, Args)]

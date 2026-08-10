@@ -53,17 +53,42 @@ schema 判断评估算法是否兼容，不要求 `tool_version` 完全一致。
 
 ## 无 clone 投稿与公开结果比较
 
-安装并登录 GitHub CLI 后，可以在 assessment 完成时直接创建数据 PR：
+安装 GitHub CLI 后，可以在 assessment 完成时直接创建数据 PR。认证按以下优先级选择：
+命令行 `--github-token`、环境变量 `GH_TOKEN`/`GITHUB_TOKEN`、最后是 `gh auth login`
+保存的系统安全存储凭据。推荐交互环境使用 `gh auth login`，自动化环境使用 `GH_TOKEN`。
 
 ```bash
 gh auth login
 precision-bench assess --profile standard --submit
+
+# CI / automation（避免 token 出现在 shell history 或进程参数中）
+GH_TOKEN="$YOUR_GITHUB_TOKEN" precision-bench assess --profile standard --submit --yes
+
+# 必要时也可显式指定；这种方式可能被 shell history 或进程列表记录
+precision-bench assess --profile standard --submit --yes --github-token "$YOUR_GITHUB_TOKEN"
 ```
 
 `--submit` 会复用 public-safe 校验并请求明确的公开授权；自动化环境使用 `--yes`。也可以对
 已有目录运行 `precision-bench submit <assessment> [--dry-run|--yes]`。投稿通过 GitHub API
 创建 fork、Git objects、分支和 PR，不需要本地 clone。新运行使用匿名内容摘要作为末级目录，
-所以同设备、同 release、同 profile 的多人结果不会覆盖。GitHub 凭据完全由 `gh` 管理。
+所以同设备、同 release、同 profile 的多人结果不会覆盖。token 需要能够读取用户信息、创建
+fork/分支并向目标仓库创建 PR；fine-grained token 应授予相应仓库的 Contents 与 Pull
+requests 读写权限。PrecisionBench 只通过子进程环境把显式 token 交给 `gh`，不会把它写入
+报告、投稿 bundle、日志或 GitHub API 参数。若系统安全存储不可用，可改用 `GH_TOKEN`，
+无需重新执行 `gh auth login`。
+
+`gh` 子进程会继承 PrecisionBench 进程的 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`
+及对应小写变量和 `NO_PROXY`；无需为 PrecisionBench 单独配置代理。例如：
+
+```bash
+HTTPS_PROXY=http://127.0.0.1:7890 \
+  precision-bench assess --profile standard --submit --yes
+```
+
+若错误中仍显示 `GitHub CLI command failed (auth status)`，正在运行的是包含旧认证探针的
+二进制；从源码使用时请先执行 `cargo build --release`，再运行
+`./target/release/precision-bench`。新流程直接用 `gh api user` 验证凭据，不再调用可能阻塞
+macOS keyring 的 `gh auth status`。
 
 ```bash
 precision-bench compare --list-published

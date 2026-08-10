@@ -21,6 +21,7 @@ pub(crate) fn run(args: SubmitArgs) -> Result<()> {
         args.source_revision.as_deref(),
         args.yes,
         args.dry_run,
+        args.github_token.as_deref(),
     )
 }
 
@@ -31,6 +32,7 @@ pub(crate) fn submit_assessment(
     source_revision: Option<&str>,
     yes: bool,
     dry_run: bool,
+    github_token: Option<&str>,
 ) -> Result<()> {
     let temporary = TemporaryDirectory::new()?;
     let public = temporary.path.join("bundle");
@@ -54,6 +56,7 @@ pub(crate) fn submit_assessment(
         base_branch: base.to_owned(),
         destination,
         dry_run,
+        github_token: github_token.map(str::to_owned),
     })
     .map_err(|error| Error::InvalidConfiguration(error.to_string()))?;
 

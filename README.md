@@ -337,10 +337,20 @@ precision-bench assess --profile standard --submit
 # 非交互环境显式确认公开授权
 precision-bench assess --profile standard --submit --yes
 
+# 自动化推荐：gh 会优先读取 GH_TOKEN，再回退到 gh auth login 的安全存储
+GH_TOKEN="$YOUR_GITHUB_TOKEN" precision-bench assess --profile standard --submit --yes
+
+# 也支持显式 token，但可能进入 shell history / 进程列表
+precision-bench assess --profile standard --submit --yes --github-token "$YOUR_GITHUB_TOKEN"
+
 # 对已有 assessment 投稿；先 dry-run 可确认目标路径且不会联系 GitHub
 precision-bench submit precisionbench-results --dry-run
 precision-bench submit precisionbench-results --yes
 ```
+
+投稿子进程自动继承 `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`/`NO_PROXY`（含小写形式）。
+认证与 API 连通性请用 `gh api user --jq .login` 检查；`gh auth status` 还会检查 keyring，
+可能在 API 实际可用时单独失败。完整说明见[自动算力评估](docs/ASSESSMENT.md)。
 
 CLI 先生成匿名内容摘要 `assessment_id`，并使用
 `results/<device>/<memory>/<release>/<profile>/<assessment-id>/`，避免多人结果互相覆盖。

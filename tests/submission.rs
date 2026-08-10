@@ -18,6 +18,7 @@ fn config(source_dir: PathBuf) -> SubmissionConfig {
         base_branch: "main".into(),
         destination: "results/apple-m4-pro/24gb/0.1.3/standard/run-id".into(),
         dry_run: true,
+        github_token: None,
     }
 }
 
@@ -62,6 +63,8 @@ fn creates_git_objects_and_returns_pull_request_url_with_fake_gh() {
         &fake_gh,
         r#"#!/bin/sh
 printf '%s\n' "$*" >> "$PRECISIONBENCH_FAKE_GH_LOG"
+if [ "$GH_TOKEN" = "test-token" ]; then printf 'TOKEN_SET\n' >> "$PRECISIONBENCH_FAKE_GH_LOG"; fi
+if [ "$HTTPS_PROXY" = "http://proxy.test:8080" ]; then printf 'PROXY_SET\n' >> "$PRECISIONBENCH_FAKE_GH_LOG"; fi
 case "$*" in
   "api user --jq .login") printf 'friend\n' ;;
   *"/contents/"*) exit 1 ;;
@@ -82,13 +85,16 @@ esac
     fs::set_permissions(&fake_gh, permissions).unwrap();
     let previous_bin = std::env::var_os("PRECISIONBENCH_GH_BIN");
     let previous_log = std::env::var_os("PRECISIONBENCH_FAKE_GH_LOG");
+    let previous_proxy = std::env::var_os("HTTPS_PROXY");
     unsafe {
         std::env::set_var("PRECISIONBENCH_GH_BIN", &fake_gh);
         std::env::set_var("PRECISIONBENCH_FAKE_GH_LOG", &log);
+        std::env::set_var("HTTPS_PROXY", "http://proxy.test:8080");
     }
 
     let mut input = config(source);
     input.dry_run = false;
+    input.github_token = Some("test-token".into());
     let outcome = submit(&input).unwrap();
 
     match previous_bin {
@@ -99,14 +105,20 @@ esac
         Some(value) => unsafe { std::env::set_var("PRECISIONBENCH_FAKE_GH_LOG", value) },
         None => unsafe { std::env::remove_var("PRECISIONBENCH_FAKE_GH_LOG") },
     }
+    match previous_proxy {
+        Some(value) => unsafe { std::env::set_var("HTTPS_PROXY", value) },
+        None => unsafe { std::env::remove_var("HTTPS_PROXY") },
+    }
 
     assert_eq!(
         outcome.pull_request_url.as_deref(),
         Some("https://github.com/kingfs/PrecisionBench/pull/42")
     );
     let calls = fs::read_to_string(log).unwrap();
+    assert!(calls.contains("TOKEN_SET"));
+    assert!(calls.contains("PROXY_SET"));
+    assert!(!calls.contains("test-token"));
     let expected = [
-        "auth status",
         "api user --jq .login",
         "repo fork kingfs/PrecisionBench --clone=false",
         "git/ref/heads/main",

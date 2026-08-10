@@ -41,6 +41,7 @@ fn run() -> Result<()> {
             let yes = args.yes;
             let dry_run = args.submit_dry_run;
             let output = args.output.clone();
+            let github_token = args.github_token.clone();
             assessment::run(args)?;
             if submit {
                 publish_workflow::submit_assessment(
@@ -50,6 +51,7 @@ fn run() -> Result<()> {
                     None,
                     yes,
                     dry_run,
+                    github_token.as_deref(),
                 )?;
             }
             Ok(())

@@ -7,13 +7,14 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct SubmissionConfig {
     pub source_dir: PathBuf,
     pub repository: String,
     pub base_branch: String,
     pub destination: PathBuf,
     pub dry_run: bool,
+    pub github_token: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,9 +58,14 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
         });
     }
 
-    let runner = GhRunner::from_environment();
-    runner.run(&["auth", "status"], None)?;
-    let login = runner.run(&["api", "user", "--jq", ".login"], None)?;
+    let runner = GhRunner::from_environment(config.github_token.as_deref());
+    let login = runner
+        .run(&["api", "user", "--jq", ".login"], None)
+        .map_err(|error| {
+            SubmissionError(format!(
+                "GitHub authentication failed: {error}; run `gh auth login`, set GH_TOKEN, or pass --github-token (GH_TOKEN is recommended for automation)"
+            ))
+        })?;
     let login = required_line("GitHub login", &login)?;
     let (repository_owner, repository_name) = split_repository(&config.repository)?;
     let fork_repository = format!("{login}/{repository_name}");
@@ -370,17 +376,27 @@ fn submission_branch() -> Result<String, SubmissionError> {
 
 struct GhRunner {
     executable: String,
+    github_token: Option<String>,
 }
 
 impl GhRunner {
-    fn from_environment() -> Self {
+    fn from_environment(github_token: Option<&str>) -> Self {
         Self {
             executable: env::var("PRECISIONBENCH_GH_BIN").unwrap_or_else(|_| "gh".into()),
+            github_token: github_token.map(str::to_owned),
         }
     }
 
-    fn run(&self, arguments: &[&str], payload: Option<&Value>) -> Result<String, SubmissionError> {
+    fn command(&self) -> Command {
         let mut command = Command::new(&self.executable);
+        if let Some(token) = &self.github_token {
+            command.env("GH_TOKEN", token);
+        }
+        command
+    }
+
+    fn run(&self, arguments: &[&str], payload: Option<&Value>) -> Result<String, SubmissionError> {
+        let mut command = self.command();
         command
             .args(arguments)
             .stdout(Stdio::piped())
@@ -429,7 +445,8 @@ impl GhRunner {
     }
 
     fn succeeds(&self, arguments: &[&str]) -> Result<bool, SubmissionError> {
-        let output = Command::new(&self.executable)
+        let output = self
+            .command()
             .args(arguments)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
