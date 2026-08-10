@@ -86,6 +86,14 @@ HTTPS_PROXY=http://127.0.0.1:7890 \
   precision-bench assess --profile standard --submit --yes
 ```
 
+如果浏览器或 `curl` 经代理可用，但 `gh api user --jq .login` 反复出现 TLS handshake
+timeout、unexpected EOF，可让 GitHub API 直连，同时保留其他流量的代理：
+
+```bash
+NO_PROXY=api.github.com,github.com no_proxy=api.github.com,github.com \
+  precision-bench assess --profile standard --submit --yes
+```
+
 若错误中仍显示 `GitHub CLI command failed (auth status)`，正在运行的是包含旧认证探针的
 二进制；从源码使用时请先执行 `cargo build --release`，再运行
 `./target/release/precision-bench`。新流程直接用 `gh api user` 验证凭据，不再调用可能阻塞
@@ -93,8 +101,12 @@ macOS keyring 的 `gh auth status`。
 
 当登录账号就是 `--repository` 的 owner 时，投稿会直接在该仓库创建临时分支并发起 PR，
 不会尝试 fork 自己。只有投稿到其他 owner 的仓库时才会创建或复用用户 fork。只读 GitHub
-API 请求遇到 TLS handshake timeout、unexpected EOF 等瞬时网络错误时会最多尝试三次；
+API 请求遇到 TLS handshake timeout、unexpected EOF 等瞬时网络错误时会带短退避最多尝试五次；
 资源探测只有明确收到 HTTP 404 才视为不存在，其他错误不会再误触发 fork。
+投稿默认把 GitHub CLI HTTP timeout 提高到 60 秒，以适应代理握手；用户已设置
+`GH_HTTP_TIMEOUT` 时保留用户值。
+Git blob、tree 和 commit 使用内容寻址，相同请求可安全重复；这些写入遇到同类瞬时网络
+错误时也会带短退避最多尝试五次。
 
 ```bash
 precision-bench compare --list-published

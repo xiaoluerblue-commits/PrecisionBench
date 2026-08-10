@@ -65,6 +65,7 @@ fn creates_git_objects_and_returns_pull_request_url_with_fake_gh() {
 printf '%s\n' "$*" >> "$PRECISIONBENCH_FAKE_GH_LOG"
 if [ "$GH_TOKEN" = "test-token" ]; then printf 'TOKEN_SET\n' >> "$PRECISIONBENCH_FAKE_GH_LOG"; fi
 if [ "$HTTPS_PROXY" = "http://proxy.test:8080" ]; then printf 'PROXY_SET\n' >> "$PRECISIONBENCH_FAKE_GH_LOG"; fi
+if [ "$GH_HTTP_TIMEOUT" = "60" ]; then printf 'TIMEOUT_SET\n' >> "$PRECISIONBENCH_FAKE_GH_LOG"; fi
 case "$*" in
   "api user --jq .login") printf 'friend\n' ;;
   *"/contents/"*) printf 'gh: Not Found (HTTP 404)\n' >&2; exit 1 ;;
@@ -117,6 +118,7 @@ esac
     let calls = fs::read_to_string(log).unwrap();
     assert!(calls.contains("TOKEN_SET"));
     assert!(calls.contains("PROXY_SET"));
+    assert!(calls.contains("TIMEOUT_SET"));
     assert!(!calls.contains("test-token"));
     let expected = [
         "api user --jq .login",

@@ -5,6 +5,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone)]
@@ -120,7 +122,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
         })?;
         let payload = json!({"content": encode_base64(&bytes), "encoding": "base64"});
         let endpoint = format!("repos/{submission_repository}/git/blobs");
-        let sha = runner.run(
+        let sha = runner.run_idempotent(
             &[
                 "api", &endpoint, "--method", "POST", "--input", "-", "--jq", ".sha",
             ],
@@ -136,7 +138,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
 
     let tree_payload = json!({"base_tree": base_tree, "tree": tree_entries});
     let tree_endpoint = format!("repos/{submission_repository}/git/trees");
-    let tree_sha = runner.run(
+    let tree_sha = runner.run_idempotent(
         &[
             "api",
             &tree_endpoint,
@@ -157,7 +159,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
         "parents": [base_sha],
     });
     let commit_endpoint = format!("repos/{submission_repository}/git/commits");
-    let commit_sha = runner.run(
+    let commit_sha = runner.run_idempotent(
         &[
             "api",
             &commit_endpoint,
@@ -393,6 +395,9 @@ impl GhRunner {
 
     fn command(&self) -> Command {
         let mut command = Command::new(&self.executable);
+        if env::var_os("GH_HTTP_TIMEOUT").is_none() {
+            command.env("GH_HTTP_TIMEOUT", "60");
+        }
         if let Some(token) = &self.github_token {
             command.env("GH_TOKEN", token);
         }
@@ -416,22 +421,31 @@ impl GhRunner {
                 self.executable
             ))
         })?;
+        let mut input_error = None;
         if let Some(payload) = payload {
             let bytes = serde_json::to_vec(payload).map_err(|error| {
                 SubmissionError(format!("cannot encode GitHub request: {error}"))
             })?;
-            child
-                .stdin
-                .take()
-                .ok_or_else(|| SubmissionError("failed to open gh standard input".into()))?
-                .write_all(&bytes)
-                .map_err(|error| {
-                    SubmissionError(format!("failed to send request to gh: {error}"))
-                })?;
+            match child.stdin.take() {
+                Some(mut stdin) => {
+                    if let Err(error) = stdin.write_all(&bytes) {
+                        input_error = Some(format!("failed to send request to gh: {error}"));
+                    }
+                }
+                None => input_error = Some("failed to open gh standard input".into()),
+            }
         }
         let output = child
             .wait_with_output()
             .map_err(|error| SubmissionError(format!("failed while waiting for gh: {error}")))?;
+        if let Some(input_error) = input_error {
+            let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return Err(SubmissionError(if detail.is_empty() {
+                input_error
+            } else {
+                format!("{input_error}: {detail}")
+            }));
+        }
         if !output.status.success() {
             let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
             return Err(SubmissionError(format!(
@@ -449,11 +463,24 @@ impl GhRunner {
     }
 
     fn run_read(&self, arguments: &[&str]) -> Result<String, SubmissionError> {
+        self.run_idempotent(arguments, None)
+    }
+
+    fn run_idempotent(
+        &self,
+        arguments: &[&str],
+        payload: Option<&Value>,
+    ) -> Result<String, SubmissionError> {
         let mut last_error = None;
-        for _ in 0..3 {
-            match self.run(arguments, None) {
+        for attempt in 0..5 {
+            match self.run(arguments, payload) {
                 Ok(output) => return Ok(output),
-                Err(error) if is_transient_network_error(&error.0) => last_error = Some(error),
+                Err(error) if is_transient_network_error(&error.0) => {
+                    last_error = Some(error);
+                    if attempt < 4 {
+                        thread::sleep(Duration::from_millis(500 * (attempt + 1)));
+                    }
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -477,6 +504,7 @@ fn is_transient_network_error(message: &str) -> bool {
         "connection refused",
         "i/o timeout",
         "context deadline exceeded",
+        "Broken pipe",
     ]
     .iter()
     .any(|needle| message.contains(needle))
