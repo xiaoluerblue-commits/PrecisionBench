@@ -75,6 +75,7 @@ struct ComparisonOutput {
     tool_versions: Vec<String>,
     profile: String,
     baseline_machine: String,
+    warnings: Vec<String>,
     machines: Vec<MachineOutput>,
     cases: Vec<ComparedCase>,
 }
@@ -142,6 +143,9 @@ pub(crate) fn run(args: CompareArgs) -> Result<()> {
         output.machines.len(),
         output.cases.len()
     );
+    for warning in &output.warnings {
+        eprintln!("warning: {warning}");
+    }
     println!("Comparison: {}/summary.md", args.output.display());
     Ok(())
 }
@@ -344,13 +348,8 @@ fn compare_assessments(inputs: &[LoadedAssessment], baseline: usize) -> Result<C
                 reference.input.profile
             )));
         }
-        if input.input.hardware.execution_context != reference.input.hardware.execution_context {
-            return Err(invalid(format!(
-                "{} has execution context incompatible with the baseline (power source or Low Power Mode differs)",
-                input.path.display()
-            )));
-        }
     }
+    let warnings = execution_context_warnings(inputs, baseline);
     let mut cases = Vec::new();
     for (id, baseline_case) in &reference.completed {
         let case_identity = identity(baseline_case)?;
@@ -397,7 +396,7 @@ fn compare_assessments(inputs: &[LoadedAssessment], baseline: usize) -> Result<C
         }
     }
     Ok(ComparisonOutput {
-        schema_version: 2,
+        schema_version: 3,
         assessment_schema_version: ASSESSMENT_SCHEMA_VERSION,
         tool_versions: inputs.iter().fold(Vec::new(), |mut versions, input| {
             if !versions.contains(&input.input.tool_version) {
@@ -407,6 +406,7 @@ fn compare_assessments(inputs: &[LoadedAssessment], baseline: usize) -> Result<C
         }),
         profile: reference.input.profile.clone(),
         baseline_machine: reference.label.clone(),
+        warnings,
         machines: inputs
             .iter()
             .map(|input| MachineOutput {
@@ -420,6 +420,41 @@ fn compare_assessments(inputs: &[LoadedAssessment], baseline: usize) -> Result<C
             .collect(),
         cases,
     })
+}
+
+fn execution_context_warnings(inputs: &[LoadedAssessment], baseline: usize) -> Vec<String> {
+    let reference = &inputs[baseline];
+    [
+        ("power source", "/power_source/value"),
+        ("Low Power Mode", "/low_power_mode/value"),
+    ]
+    .into_iter()
+    .flat_map(|(label, pointer)| {
+        let baseline_value = reference
+            .input
+            .hardware
+            .execution_context
+            .pointer(pointer);
+        inputs.iter().filter_map(move |input| {
+            let value = input.input.hardware.execution_context.pointer(pointer);
+            (value != baseline_value).then(|| {
+                format!(
+                    "{} has {}={}, while baseline {} has {}={}; comparison continues because execution context is evidence, not part of the assessment algorithm compatibility key",
+                    input.label,
+                    label,
+                    context_value(value),
+                    reference.label,
+                    label,
+                    context_value(baseline_value)
+                )
+            })
+        })
+    })
+    .collect()
+}
+
+fn context_value(value: Option<&Value>) -> String {
+    value.map_or_else(|| "unknown".to_owned(), Value::to_string)
 }
 
 fn identity(case: &CaseInput) -> Result<CaseIdentity> {
@@ -590,6 +625,13 @@ fn write_markdown(path: &Path, output: &ComparisonOutput) -> Result<()> {
         )?;
     }
 
+    if !output.warnings.is_empty() {
+        writeln!(writer, "\n## 执行环境警告\n")?;
+        for warning in &output.warnings {
+            writeln!(writer, "- {warning}")?;
+        }
+    }
+
     writeln!(writer, "\n## 分组对比结果\n")?;
     for (group, title, note) in comparison_sections() {
         let cases = output
@@ -631,7 +673,7 @@ fn write_markdown(path: &Path, output: &ComparisonOutput) -> Result<()> {
 
     writeln!(
         writer,
-        "## 如何阅读相对基准\n\n表中的 `相对基准` 为当前机器指标除以 baseline 指标。`1.20×` 表示该指标高 20%，`0.80×` 表示该指标为基准的 80%。这里比较的是吞吐/速率指标，因此数值越高通常越好；它不是延迟倍数。只有完整语义兼容的 case 才会进入表格。\n\n## 指标与名词解释\n\n| 术语 | 含义 |\n|---|---|\n| baseline | 由输入顺序或 `--baseline` 指定的基准机器，所有倍数均相对它计算。 |\n| Wall 中位延迟 | 正式样本的同步主机墙钟时间中位数；GPU 路径包含提交与等待完成。比较 JSON/CSV 中仍保留该值。 |\n| CV | 变异系数，用于观察样本相对抖动；越低通常越稳定，应结合 raw samples 判断。 |\n| GFLOP/s | 每秒十亿次逻辑浮点操作，是指定路径在当前规模下的 achieved throughput，不是理论峰值。 |\n| equivalent GFLOP/s | 按逻辑 GEMM 工作量换算的 decode-compute 等效速率，不表示原生 INT4、FP4 或 IQ 硬件指令。 |\n| G integer op/s | 每秒十亿次逻辑整数操作，用于 W8A8/INT32，不能与 FLOP/s 混称。 |\n| Gelement/s | 每秒解码的十亿个逻辑元素；decode-only 不包含 GEMM。 |\n| GB/s | 显式算法计数流量，不是 memory-controller 测得的物理 DRAM 带宽。 |\n| storage / compute / accumulator | 数据存储格式、实际计算类型与累加类型，三者必须分别理解。 |\n\n## 解释边界\n\n- 表中结果来自记录的 API 或 kernel 路径，不代表硬件理论峰值。\n- 低比特 equivalent rate 是软件 decode-compute 指标，不是原生低比特 TOPS。\n- End-to-end 包含的工作多于 kernel-only GEMM，不能跨分组直接排名。\n- `comparison.json` 和各输入目录 `raw/` 中的原始样本是权威数据；Markdown 用于阅读。\n- 工具版本可以不同，但 assessment schema、profile、case identity、执行上下文和 raw schema 必须兼容。"
+        "## 如何阅读相对基准\n\n表中的 `相对基准` 为当前机器指标除以 baseline 指标。`1.20×` 表示该指标高 20%，`0.80×` 表示该指标为基准的 80%。这里比较的是吞吐/速率指标，因此数值越高通常越好；它不是延迟倍数。只有完整语义兼容的 case 才会进入表格。\n\n## 指标与名词解释\n\n| 术语 | 含义 |\n|---|---|\n| baseline | 由输入顺序或 `--baseline` 指定的基准机器，所有倍数均相对它计算。 |\n| Wall 中位延迟 | 正式样本的同步主机墙钟时间中位数；GPU 路径包含提交与等待完成。比较 JSON/CSV 中仍保留该值。 |\n| CV | 变异系数，用于观察样本相对抖动；越低通常越稳定，应结合 raw samples 判断。 |\n| GFLOP/s | 每秒十亿次逻辑浮点操作，是指定路径在当前规模下的 achieved throughput，不是理论峰值。 |\n| equivalent GFLOP/s | 按逻辑 GEMM 工作量换算的 decode-compute 等效速率，不表示原生 INT4、FP4 或 IQ 硬件指令。 |\n| G integer op/s | 每秒十亿次逻辑整数操作，用于 W8A8/INT32，不能与 FLOP/s 混称。 |\n| Gelement/s | 每秒解码的十亿个逻辑元素；decode-only 不包含 GEMM。 |\n| GB/s | 显式算法计数流量，不是 memory-controller 测得的物理 DRAM 带宽。 |\n| storage / compute / accumulator | 数据存储格式、实际计算类型与累加类型，三者必须分别理解。 |\n\n## 解释边界\n\n- 表中结果来自记录的 API 或 kernel 路径，不代表硬件理论峰值。\n- 低比特 equivalent rate 是软件 decode-compute 指标，不是原生低比特 TOPS。\n- End-to-end 包含的工作多于 kernel-only GEMM，不能跨分组直接排名。\n- `comparison.json` 和各输入目录 `raw/` 中的原始样本是权威数据；Markdown 用于阅读。\n- 工具版本可以不同；assessment schema、profile、case identity 和 raw schema 决定算法兼容性。供电状态和 Low Power Mode 作为环境证据保留，差异会明确警告但不会阻止比较。"
     )?;
     Ok(())
 }

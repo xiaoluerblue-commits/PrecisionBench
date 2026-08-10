@@ -4,7 +4,13 @@ fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_precision-bench"))
 }
 
-fn assessment(root: &Path, chip: &str, memory_gib: u64, metric: f64) {
+fn assessment_with_context(
+    root: &Path,
+    chip: &str,
+    memory_gib: u64,
+    metric: f64,
+    execution_context: serde_json::Value,
+) {
     fs::create_dir_all(root.join("raw")).unwrap();
     let hardware = serde_json::json!({
         "operating_system": "macOS fixture",
@@ -12,7 +18,7 @@ fn assessment(root: &Path, chip: &str, memory_gib: u64, metric: f64) {
         "chip_or_cpu": chip,
         "memory_bytes": memory_gib * 1024 * 1024 * 1024,
         "metal": null,
-        "execution_context": {}
+        "execution_context": execution_context
     });
     let raw = serde_json::json!({
         "metadata": {"schema_version": 8},
@@ -65,6 +71,10 @@ fn assessment(root: &Path, chip: &str, memory_gib: u64, metric: f64) {
     .unwrap();
 }
 
+fn assessment(root: &Path, chip: &str, memory_gib: u64, metric: f64) {
+    assessment_with_context(root, chip, memory_gib, metric, serde_json::json!({}));
+}
+
 #[test]
 fn compare_generates_machine_matrix_and_speedups() {
     let directory = tempfile::tempdir().unwrap();
@@ -93,7 +103,8 @@ fn compare_generates_machine_matrix_and_speedups() {
         comparison["cases"][0]["measurements"][1]["speedup_vs_baseline"],
         2.2
     );
-    assert_eq!(comparison["schema_version"], 2);
+    assert_eq!(comparison["schema_version"], 3);
+    assert_eq!(comparison["warnings"], serde_json::json!([]));
     assert!(output.join("comparison.csv").is_file());
     assert!(output.join("summary.md").is_file());
     let summary = fs::read_to_string(output.join("summary.md")).unwrap();
@@ -101,6 +112,56 @@ fn compare_generates_machine_matrix_and_speedups() {
     assert!(summary.contains("### 标准浮点 GEMM"));
     assert!(summary.contains("## 指标与名词解释"));
     assert!(summary.contains("相对基准"));
+}
+
+#[test]
+fn compare_warns_but_continues_when_execution_context_differs_or_is_unknown() {
+    let directory = tempfile::tempdir().unwrap();
+    let m1 = directory.path().join("m1");
+    let m4 = directory.path().join("m4");
+    let output = directory.path().join("comparison");
+    assessment_with_context(
+        &m1,
+        "Apple M1 Pro",
+        16,
+        100.0,
+        serde_json::json!({
+            "power_source": {"status": "observed", "value": "AC Power"},
+            "low_power_mode": {"status": "observed", "value": false}
+        }),
+    );
+    assessment_with_context(
+        &m4,
+        "Apple M4 Pro",
+        24,
+        220.0,
+        serde_json::json!({
+            "power_source": {"status": "observed", "value": "Battery Power"},
+            "low_power_mode": {"status": "unknown"}
+        }),
+    );
+
+    let result = binary()
+        .arg("compare")
+        .arg(&m1)
+        .arg(&m4)
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("warning: apple-m4-pro-24gb has power source=\"Battery Power\""));
+    assert!(stderr.contains("Low Power Mode=unknown"));
+    let comparison: serde_json::Value =
+        serde_json::from_slice(&fs::read(output.join("comparison.json")).unwrap()).unwrap();
+    assert_eq!(comparison["warnings"].as_array().unwrap().len(), 2);
+    let summary = fs::read_to_string(output.join("summary.md")).unwrap();
+    assert!(summary.contains("## 执行环境警告"));
 }
 
 #[test]

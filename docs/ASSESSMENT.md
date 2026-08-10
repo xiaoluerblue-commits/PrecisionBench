@@ -45,6 +45,12 @@ end-to-end 分区。FP32 的 CPU reference、Accelerate、MPS 与 custom Metal �
 Markdown 是派生阅读视图，raw JSON 样本仍是权威数据。报告不会把 counted traffic 称为
 物理 DRAM 带宽，也不会把软件低比特 decode-compute 吞吐称为原生 TOPS。
 
+`compare` 以 assessment schema、profile、逐 case 的完整语义 identity 和 raw report
+schema 判断评估算法是否兼容，不要求 `tool_version` 完全一致。不同工具版本会写入比较产物；
+供电来源或 Low Power Mode 不同/未知时也会保留各机器的原始证据并输出醒目警告，但不会阻止
+算法兼容的报告进行比较。公开结果目录建议只使用报告中的 release 版本（例如 `0.1.3`）；
+源码 revision 属于 provenance，应记录在 `metadata.json` 等报告文件中，而不是拼入版本目录名。
+
 ## English report
 
 Use `--language english` to generate an English `summary.md`. JSON field names and raw report
