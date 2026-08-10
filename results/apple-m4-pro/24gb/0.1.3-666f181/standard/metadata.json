@@ -1,0 +1,10 @@
+{
+  "chip_or_cpu": "Apple M4 Pro",
+  "device_label": "apple-m4-pro-24gb",
+  "memory_bytes": 25769803776,
+  "precisionbench_tool_version": "0.1.3",
+  "profile": "standard",
+  "public_schema_version": 1,
+  "publication_consent": true,
+  "source_kind": "assessment"
+}
