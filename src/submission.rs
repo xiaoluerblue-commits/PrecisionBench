@@ -60,7 +60,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
 
     let runner = GhRunner::from_environment(config.github_token.as_deref());
     let login = runner
-        .run(&["api", "user", "--jq", ".login"], None)
+        .run_read(&["api", "user", "--jq", ".login"])
         .map_err(|error| {
             SubmissionError(format!(
                 "GitHub authentication failed: {error}; run `gh auth login`, set GH_TOKEN, or pass --github-token (GH_TOKEN is recommended for automation)"
@@ -68,42 +68,46 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
         })?;
     let login = required_line("GitHub login", &login)?;
     let (repository_owner, repository_name) = split_repository(&config.repository)?;
-    let fork_repository = format!("{login}/{repository_name}");
+    let submission_repository = if login == repository_owner {
+        config.repository.clone()
+    } else {
+        format!("{login}/{repository_name}")
+    };
 
     let existing_endpoint = format!(
         "repos/{}/contents/{}/metadata.json?ref={}",
         config.repository, plan.destination, config.base_branch
     );
-    if runner.succeeds(&["api", &existing_endpoint, "--silent"])? {
+    if runner.exists(&existing_endpoint)? {
         return Err(SubmissionError(format!(
             "assessment destination already exists in {}: {}",
             config.repository, plan.destination
         )));
     }
 
-    let fork_endpoint = format!("repos/{fork_repository}");
-    if runner.succeeds(&["api", &fork_endpoint, "--silent"])? {
-        if login != repository_owner {
-            let parent = runner.run(&["api", &fork_endpoint, "--jq", ".parent.full_name"], None)?;
+    if login != repository_owner {
+        let fork_endpoint = format!("repos/{submission_repository}");
+        if runner.exists(&fork_endpoint)? {
+            let parent = runner.run_read(&["api", &fork_endpoint, "--jq", ".parent.full_name"])?;
             if required_line("fork parent", &parent)? != config.repository {
                 return Err(SubmissionError(format!(
-                    "{fork_repository} exists but is not a fork of {}",
+                    "{submission_repository} exists but is not a fork of {}",
                     config.repository
                 )));
             }
+        } else {
+            runner.run(&["repo", "fork", &config.repository, "--clone=false"], None)?;
         }
-    } else {
-        runner.run(&["repo", "fork", &config.repository, "--clone=false"], None)?;
     }
 
     let base_endpoint = format!(
         "repos/{}/git/ref/heads/{}",
         config.repository, config.base_branch
     );
-    let base_sha = runner.run(&["api", &base_endpoint, "--jq", ".object.sha"], None)?;
+    let base_sha = runner.run_read(&["api", &base_endpoint, "--jq", ".object.sha"])?;
     let base_sha = required_line("upstream base SHA", &base_sha)?;
     let commit_endpoint = format!("repos/{}/git/commits/{base_sha}", config.repository);
-    let base_tree = runner.run(&["api", &commit_endpoint, "--jq", ".tree.sha"], None)?;
+    let base_tree = runner.run_read(&["api", &commit_endpoint, "--jq", ".tree.sha"])?;
     let base_tree = required_line("upstream base tree SHA", &base_tree)?;
 
     let mut tree_entries = Vec::with_capacity(plan.files.len());
@@ -115,7 +119,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
             ))
         })?;
         let payload = json!({"content": encode_base64(&bytes), "encoding": "base64"});
-        let endpoint = format!("repos/{fork_repository}/git/blobs");
+        let endpoint = format!("repos/{submission_repository}/git/blobs");
         let sha = runner.run(
             &[
                 "api", &endpoint, "--method", "POST", "--input", "-", "--jq", ".sha",
@@ -131,7 +135,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
     }
 
     let tree_payload = json!({"base_tree": base_tree, "tree": tree_entries});
-    let tree_endpoint = format!("repos/{fork_repository}/git/trees");
+    let tree_endpoint = format!("repos/{submission_repository}/git/trees");
     let tree_sha = runner.run(
         &[
             "api",
@@ -152,7 +156,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
         "tree": tree_sha,
         "parents": [base_sha],
     });
-    let commit_endpoint = format!("repos/{fork_repository}/git/commits");
+    let commit_endpoint = format!("repos/{submission_repository}/git/commits");
     let commit_sha = runner.run(
         &[
             "api",
@@ -170,7 +174,7 @@ pub(crate) fn submit(config: &SubmissionConfig) -> Result<SubmissionOutcome, Sub
     let branch = submission_branch()?;
 
     let ref_payload = json!({"ref": format!("refs/heads/{branch}"), "sha": commit_sha});
-    let ref_endpoint = format!("repos/{fork_repository}/git/refs");
+    let ref_endpoint = format!("repos/{submission_repository}/git/refs");
     runner.run(
         &["api", &ref_endpoint, "--method", "POST", "--input", "-"],
         Some(&ref_payload),
@@ -444,22 +448,38 @@ impl GhRunner {
             .map_err(|_| SubmissionError("GitHub CLI returned non-UTF-8 output".into()))
     }
 
-    fn succeeds(&self, arguments: &[&str]) -> Result<bool, SubmissionError> {
-        let output = self
-            .command()
-            .args(arguments)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|error| {
-                SubmissionError(format!(
-                    "failed to start GitHub CLI {:?}: {error}; install gh and authenticate with `gh auth login`",
-                    self.executable
-                ))
-            })?;
-        Ok(output.success())
+    fn run_read(&self, arguments: &[&str]) -> Result<String, SubmissionError> {
+        let mut last_error = None;
+        for _ in 0..3 {
+            match self.run(arguments, None) {
+                Ok(output) => return Ok(output),
+                Err(error) if is_transient_network_error(&error.0) => last_error = Some(error),
+                Err(error) => return Err(error),
+            }
+        }
+        Err(last_error.expect("read retry loop always records an error"))
     }
+
+    fn exists(&self, endpoint: &str) -> Result<bool, SubmissionError> {
+        match self.run_read(&["api", endpoint, "--silent"]) {
+            Ok(_) => Ok(true),
+            Err(error) if error.0.contains("HTTP 404") => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn is_transient_network_error(message: &str) -> bool {
+    [
+        "TLS handshake timeout",
+        "unexpected EOF",
+        "connection reset by peer",
+        "connection refused",
+        "i/o timeout",
+        "context deadline exceeded",
+    ]
+    .iter()
+    .any(|needle| message.contains(needle))
 }
 
 fn encode_base64(bytes: &[u8]) -> String {

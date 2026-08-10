@@ -351,11 +351,13 @@ precision-bench submit precisionbench-results --yes
 投稿子进程自动继承 `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`/`NO_PROXY`（含小写形式）。
 认证与 API 连通性请用 `gh api user --jq .login` 检查；`gh auth status` 还会检查 keyring，
 可能在 API 实际可用时单独失败。完整说明见[自动算力评估](docs/ASSESSMENT.md)。
+仓库 owner 直接向自己的仓库创建投稿分支，不会 fork 自己；其他用户才创建或复用 fork。
 
 CLI 先生成匿名内容摘要 `assessment_id`，并使用
 `results/<device>/<memory>/<release>/<profile>/<assessment-id>/`，避免多人结果互相覆盖。
 源码 revision、二进制 SHA-256、工具版本及公开授权保存在 `metadata.json`，不会拼入 release
-目录名。正式投稿通过 GitHub API 创建/复用用户 fork、分支、commit 和上游 PR；token 由
+目录名。正式投稿通过 GitHub API 直接使用 owner 仓库或创建/复用用户 fork，再创建分支、
+commit 和上游 PR；token 由
 `gh` 管理，不写入命令参数、报告或日志。CI 只能验证结构、隐私、原始样本与统计一致性，
 不能替代投稿机器上的真实硬件复测；只有审查合并后的数据进入官方 catalog。
 

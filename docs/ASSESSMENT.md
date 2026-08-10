@@ -70,7 +70,8 @@ precision-bench assess --profile standard --submit --yes --github-token "$YOUR_G
 
 `--submit` 会复用 public-safe 校验并请求明确的公开授权；自动化环境使用 `--yes`。也可以对
 已有目录运行 `precision-bench submit <assessment> [--dry-run|--yes]`。投稿通过 GitHub API
-创建 fork、Git objects、分支和 PR，不需要本地 clone。新运行使用匿名内容摘要作为末级目录，
+按账号关系直接使用目标仓库或创建 fork，并创建 Git objects、分支和 PR，不需要本地 clone。
+新运行使用匿名内容摘要作为末级目录，
 所以同设备、同 release、同 profile 的多人结果不会覆盖。token 需要能够读取用户信息、创建
 fork/分支并向目标仓库创建 PR；fine-grained token 应授予相应仓库的 Contents 与 Pull
 requests 读写权限。PrecisionBench 只通过子进程环境把显式 token 交给 `gh`，不会把它写入
@@ -89,6 +90,11 @@ HTTPS_PROXY=http://127.0.0.1:7890 \
 二进制；从源码使用时请先执行 `cargo build --release`，再运行
 `./target/release/precision-bench`。新流程直接用 `gh api user` 验证凭据，不再调用可能阻塞
 macOS keyring 的 `gh auth status`。
+
+当登录账号就是 `--repository` 的 owner 时，投稿会直接在该仓库创建临时分支并发起 PR，
+不会尝试 fork 自己。只有投稿到其他 owner 的仓库时才会创建或复用用户 fork。只读 GitHub
+API 请求遇到 TLS handshake timeout、unexpected EOF 等瞬时网络错误时会最多尝试三次；
+资源探测只有明确收到 HTTP 404 才视为不存在，其他错误不会再误触发 fork。
 
 ```bash
 precision-bench compare --list-published

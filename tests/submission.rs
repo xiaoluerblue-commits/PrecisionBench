@@ -67,8 +67,8 @@ if [ "$GH_TOKEN" = "test-token" ]; then printf 'TOKEN_SET\n' >> "$PRECISIONBENCH
 if [ "$HTTPS_PROXY" = "http://proxy.test:8080" ]; then printf 'PROXY_SET\n' >> "$PRECISIONBENCH_FAKE_GH_LOG"; fi
 case "$*" in
   "api user --jq .login") printf 'friend\n' ;;
-  *"/contents/"*) exit 1 ;;
-  "api repos/friend/PrecisionBench --silent") exit 1 ;;
+  *"/contents/"*) printf 'gh: Not Found (HTTP 404)\n' >&2; exit 1 ;;
+  "api repos/friend/PrecisionBench --silent") printf 'gh: Not Found (HTTP 404)\n' >&2; exit 1 ;;
   *"git/ref/heads/main"*) printf 'base-sha\n' ;;
   *"git/commits/base-sha"*) printf 'base-tree-sha\n' ;;
   *"git/blobs"*) cat >/dev/null; printf 'blob-sha\n' ;;
@@ -136,6 +136,68 @@ esac
             .unwrap_or_else(|| panic!("missing {needle:?} in fake-gh calls:\n{calls}"));
         position += found + needle.len();
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn repository_owner_submits_directly_without_forking() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _guard = environment_lock();
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("public");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("report.json"), b"{}\n").unwrap();
+    let fake_gh = directory.path().join("fake-gh");
+    let log = directory.path().join("calls.log");
+    fs::write(
+        &fake_gh,
+        r#"#!/bin/sh
+printf '%s\n' "$*" >> "$PRECISIONBENCH_FAKE_GH_LOG"
+case "$*" in
+  "api user --jq .login") printf 'kingfs\n' ;;
+  *"/contents/"*) printf 'gh: Not Found (HTTP 404)\n' >&2; exit 1 ;;
+  *"git/ref/heads/main"*) printf 'base-sha\n' ;;
+  *"git/commits/base-sha"*) printf 'base-tree-sha\n' ;;
+  *"git/blobs"*) cat >/dev/null; printf 'blob-sha\n' ;;
+  *"git/trees"*) cat >/dev/null; printf 'tree-sha\n' ;;
+  *"git/commits"*) cat >/dev/null; printf 'commit-sha\n' ;;
+  *"git/refs"*) cat >/dev/null ;;
+  *"/pulls"*) cat >/dev/null; printf 'https://github.com/kingfs/PrecisionBench/pull/43\n' ;;
+esac
+"#,
+    )
+    .unwrap();
+    let mut permissions = fs::metadata(&fake_gh).unwrap().permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(&fake_gh, permissions).unwrap();
+    let previous_bin = std::env::var_os("PRECISIONBENCH_GH_BIN");
+    let previous_log = std::env::var_os("PRECISIONBENCH_FAKE_GH_LOG");
+    unsafe {
+        std::env::set_var("PRECISIONBENCH_GH_BIN", &fake_gh);
+        std::env::set_var("PRECISIONBENCH_FAKE_GH_LOG", &log);
+    }
+
+    let mut input = config(source);
+    input.dry_run = false;
+    let outcome = submit(&input).unwrap();
+
+    match previous_bin {
+        Some(value) => unsafe { std::env::set_var("PRECISIONBENCH_GH_BIN", value) },
+        None => unsafe { std::env::remove_var("PRECISIONBENCH_GH_BIN") },
+    }
+    match previous_log {
+        Some(value) => unsafe { std::env::set_var("PRECISIONBENCH_FAKE_GH_LOG", value) },
+        None => unsafe { std::env::remove_var("PRECISIONBENCH_FAKE_GH_LOG") },
+    }
+
+    assert_eq!(
+        outcome.pull_request_url.as_deref(),
+        Some("https://github.com/kingfs/PrecisionBench/pull/43")
+    );
+    let calls = fs::read_to_string(log).unwrap();
+    assert!(!calls.contains("repo fork"));
+    assert!(calls.contains("repos/kingfs/PrecisionBench/git/blobs"));
 }
 
 #[test]
