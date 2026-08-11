@@ -1,0 +1,182 @@
+{
+  "backend": {
+    "device": "GPU/Metal-unified-memory",
+    "execution_mode": "synchronized-auditable-compute-kernel",
+    "name": "custom-metal-stream-read",
+    "timing_scope": "synchronized wall; command-buffer device time separately",
+    "traffic_scope": "explicit source-read plus destination-write bytes; not hardware-counter DRAM traffic"
+  },
+  "device_samples_ms": [
+    54.407124989666045,
+    53.843583329580724,
+    54.36462500074413,
+    54.2846250027651,
+    54.25074999220669,
+    54.42337499698624,
+    54.34808332938701,
+    54.10762500832789,
+    54.27866666286718,
+    54.26387500483543,
+    54.35920832678676,
+    54.436083330074325,
+    54.453083328553475,
+    54.35579166805837,
+    54.32950000977144,
+    54.40816665941384,
+    54.38195833994541,
+    54.42025000229478,
+    53.92424999445211
+  ],
+  "device_statistics": {
+    "coefficient_of_variation": 0.0030886800791783842,
+    "count": 19,
+    "max_ms": 54.453083328553475,
+    "mean_ms": 54.29687499877458,
+    "median_ms": 54.35579166805837,
+    "min_ms": 53.843583329580724,
+    "p90_ms": 54.42591666360386,
+    "p95_ms": 54.43778332992224,
+    "p99_ms": 54.45002332882723,
+    "stddev_ms": 0.1677056761703539,
+    "trimmed_mean_ms": 54.29687499877458
+  },
+  "hardware": {
+    "architecture": "aarch64",
+    "chip_or_cpu": "Apple M2 Pro",
+    "execution_context": {
+      "low_power_mode": {
+        "reason": "parsed lowpowermode from the currently active public pmset settings",
+        "source": "pmset -g",
+        "status": "observed",
+        "value": false
+      },
+      "power_source": {
+        "reason": "parsed the current source from the public pmset command output",
+        "source": "pmset -g batt",
+        "status": "observed",
+        "value": "AC Power"
+      }
+    },
+    "memory_bytes": 34359738368,
+    "metal": {
+      "bf16": {
+        "native_matrix_arithmetic": {
+          "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path",
+          "status": "unknown"
+        },
+        "shader_type": {
+          "evidence": "runtime-source-compilation",
+          "reason": "MSL 3.1 bfloat probe compilation failed: error: invalid value 'metal3.1' in '-std=metal3.1'\nnote: use 'ios-metal1.0' for 'Metal 1.0 (iOS)' standard\nnote: use 'ios-metal1.1' for 'Metal 1.1 (iOS)' standard\nnote: use 'ios-metal1.2' for 'Metal 1.2 (iOS)' standard\nnote: use 'ios-metal2.0' for 'Metal 2.0 (iOS)' standard\nnote: use 'ios-metal2.1' for 'Metal 2.1 (iOS)' standard\nnote: use 'ios-metal2.2' for 'Metal 2.2 (iOS)' standard\nnote: use 'ios-metal2.3' for 'Metal 2.3 (iOS)' standard\nnote: use 'ios-metal2.4' for 'Metal 2.4 (iOS)' standard\nnote: use 'macos-metal1.0' or 'osx-metal1.0' for 'Metal 1.0 (macOS)' standard\nnote: use 'macos-metal1.1' or 'osx-metal1.1' for 'Metal 1.1 (macOS)' standard\nnote: use 'macos-metal1.2' or 'osx-metal1.2' for 'Metal 1.2 (macOS)' standard\nnote: use 'macos-metal2.0' or 'osx-metal2.0' for 'Metal 2.0 (macOS)' standard\nnote: use 'macos-metal2.1' for 'Metal 2.1 (macOS)' standard\nnote: use 'macos-metal2.2' for 'Metal 2.2 (macOS)' standard\nnote: use 'macos-metal2.3' for 'Metal 2.3 (macOS)' standard\nnote: use 'macos-metal2.4' for 'Metal 2.4 (macOS)' standard\nnote: use 'metal3.0' for 'Metal 3.0' standard\n",
+          "status": "unsupported"
+        }
+      },
+      "has_unified_memory": true,
+      "is_headless": false,
+      "is_low_power": false,
+      "max_threadgroup_memory_bytes": 32768,
+      "max_threads_per_threadgroup": [
+        1024,
+        1024,
+        1024
+      ],
+      "name": "Apple M2 Pro",
+      "recommended_max_working_set_bytes": 22906503168,
+      "registry_id": 4294968050,
+      "supported_families": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "apple4",
+        "apple5",
+        "apple6",
+        "apple7",
+        "apple8",
+        "mac1",
+        "mac2",
+        "metal3"
+      ]
+    },
+    "operating_system": "Darwin 22.3.0"
+  },
+  "metadata": {
+    "schema_version": 8,
+    "tool_version": "0.1.5",
+    "unix_timestamp_seconds": 1786434234
+  },
+  "sample_gb_per_second": [
+    4.908537732572288,
+    4.960963373151449,
+    4.913067145911743,
+    4.9210044063937035,
+    4.922572351292988,
+    4.908941668646716,
+    4.913168310142941,
+    4.9378375621135255,
+    4.921752473500257,
+    4.923147891012381,
+    4.913775383029363,
+    4.907023653866687,
+    4.9047932704454045,
+    4.915128751032814,
+    4.915845054643737,
+    4.908152618996467,
+    4.912291781748986,
+    4.908287235841854,
+    4.951663574253319
+  ],
+  "samples_ms": [
+    54.687459000000004,
+    54.109542,
+    54.637041999999994,
+    54.548916000000006,
+    54.531541000000004,
+    54.682959000000004,
+    54.635917,
+    54.362958000000006,
+    54.540625000000006,
+    54.525166,
+    54.629167,
+    54.704333,
+    54.729209,
+    54.614125,
+    54.606167,
+    54.69175,
+    54.645666000000006,
+    54.690250000000006,
+    54.211166
+  ],
+  "statistics": {
+    "coefficient_of_variation": 0.0030813439895420527,
+    "count": 19,
+    "max_ms": 54.729209,
+    "mean_ms": 54.567576736842106,
+    "median_ms": 54.629167,
+    "min_ms": 54.109542,
+    "p90_ms": 54.6942666,
+    "p95_ms": 54.7068206,
+    "p99_ms": 54.72473132,
+    "stddev_ms": 0.16814147460194317,
+    "trimmed_mean_ms": 54.567576736842106
+  },
+  "validation": {
+    "method": "backend-specific post-sample sentinel/checksum validation",
+    "status": "passed"
+  },
+  "workload": {
+    "allocated_working_set_bytes": 268435456,
+    "kind": "streaming-bandwidth",
+    "measured_bytes_definition": "one explicit source read per u64 element",
+    "measured_bytes_per_run": 268435456,
+    "measured_duration_seconds": 1.036783958,
+    "measured_runs": 19,
+    "median_gb_per_second": 4.913775383029363,
+    "operation": "read",
+    "requested_max_runs": 5000,
+    "requested_min_duration_seconds": 1.0,
+    "requested_min_runs": 10,
+    "requested_working_set_bytes": 268435456,
+    "seed": 24301,
+    "stop_reason": "minimum-runs-and-duration-satisfied",
+    "warmup_runs": 3
+  }
+}

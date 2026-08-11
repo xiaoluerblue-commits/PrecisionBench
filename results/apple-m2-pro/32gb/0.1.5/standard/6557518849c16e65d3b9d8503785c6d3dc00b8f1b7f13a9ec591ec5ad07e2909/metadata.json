@@ -1,0 +1,12 @@
+{
+  "assessment_id": "6557518849c16e65d3b9d8503785c6d3dc00b8f1b7f13a9ec591ec5ad07e2909",
+  "binary_sha256": "e936b311d17a707fcd4426984adf914c21b603a9684d19d6d18e278d1bf23796",
+  "chip_or_cpu": "Apple M2 Pro",
+  "device_label": "apple-m2-pro-32gb",
+  "memory_bytes": 34359738368,
+  "precisionbench_tool_version": "0.1.5",
+  "profile": "standard",
+  "public_schema_version": 1,
+  "publication_consent": true,
+  "source_kind": "assessment"
+}

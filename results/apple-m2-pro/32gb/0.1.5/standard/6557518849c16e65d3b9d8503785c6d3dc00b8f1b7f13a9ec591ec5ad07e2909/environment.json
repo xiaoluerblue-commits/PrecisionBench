@@ -1,0 +1,58 @@
+{
+  "operating_system": "Darwin 22.3.0",
+  "architecture": "aarch64",
+  "chip_or_cpu": "Apple M2 Pro",
+  "memory_bytes": 34359738368,
+  "metal": {
+    "name": "Apple M2 Pro",
+    "registry_id": 4294968050,
+    "has_unified_memory": true,
+    "is_low_power": false,
+    "is_headless": false,
+    "max_threadgroup_memory_bytes": 32768,
+    "max_threads_per_threadgroup": [
+      1024,
+      1024,
+      1024
+    ],
+    "recommended_max_working_set_bytes": 22906503168,
+    "supported_families": [
+      "apple1",
+      "apple2",
+      "apple3",
+      "apple4",
+      "apple5",
+      "apple6",
+      "apple7",
+      "apple8",
+      "mac1",
+      "mac2",
+      "metal3"
+    ],
+    "bf16": {
+      "shader_type": {
+        "status": "unsupported",
+        "reason": "MSL 3.1 bfloat probe compilation failed: error: invalid value 'metal3.1' in '-std=metal3.1'\nnote: use 'ios-metal1.0' for 'Metal 1.0 (iOS)' standard\nnote: use 'ios-metal1.1' for 'Metal 1.1 (iOS)' standard\nnote: use 'ios-metal1.2' for 'Metal 1.2 (iOS)' standard\nnote: use 'ios-metal2.0' for 'Metal 2.0 (iOS)' standard\nnote: use 'ios-metal2.1' for 'Metal 2.1 (iOS)' standard\nnote: use 'ios-metal2.2' for 'Metal 2.2 (iOS)' standard\nnote: use 'ios-metal2.3' for 'Metal 2.3 (iOS)' standard\nnote: use 'ios-metal2.4' for 'Metal 2.4 (iOS)' standard\nnote: use 'macos-metal1.0' or 'osx-metal1.0' for 'Metal 1.0 (macOS)' standard\nnote: use 'macos-metal1.1' or 'osx-metal1.1' for 'Metal 1.1 (macOS)' standard\nnote: use 'macos-metal1.2' or 'osx-metal1.2' for 'Metal 1.2 (macOS)' standard\nnote: use 'macos-metal2.0' or 'osx-metal2.0' for 'Metal 2.0 (macOS)' standard\nnote: use 'macos-metal2.1' for 'Metal 2.1 (macOS)' standard\nnote: use 'macos-metal2.2' for 'Metal 2.2 (macOS)' standard\nnote: use 'macos-metal2.3' for 'Metal 2.3 (macOS)' standard\nnote: use 'macos-metal2.4' for 'Metal 2.4 (macOS)' standard\nnote: use 'metal3.0' for 'Metal 3.0' standard\n",
+        "evidence": "runtime-source-compilation"
+      },
+      "native_matrix_arithmetic": {
+        "status": "unknown",
+        "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path"
+      }
+    }
+  },
+  "execution_context": {
+    "power_source": {
+      "status": "observed",
+      "value": "AC Power",
+      "source": "pmset -g batt",
+      "reason": "parsed the current source from the public pmset command output"
+    },
+    "low_power_mode": {
+      "status": "observed",
+      "value": false,
+      "source": "pmset -g",
+      "reason": "parsed lowpowermode from the currently active public pmset settings"
+    }
+  }
+}

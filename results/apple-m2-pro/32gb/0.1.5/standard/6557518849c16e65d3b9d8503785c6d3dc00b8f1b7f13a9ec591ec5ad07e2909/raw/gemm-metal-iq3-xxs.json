@@ -1,0 +1,197 @@
+{
+  "backend": {
+    "accumulator_datatype": "FP32",
+    "activation_datatype": "FP16",
+    "compute_datatype": "software codebook/sign/scale decode; FP16 activation converted to FP32 multiply",
+    "device": "GPU/Metal",
+    "execution_mode": "fused decode-compute (not native IQ3/3-bit arithmetic)",
+    "name": "custom-metal-ggml-iq3-xxs-fused",
+    "quantization": {
+      "activation_bits": 16,
+      "element_encoding": "256-value/98-byte block_iq3_xxs; little-endian d and qs[96]",
+      "group_axis": "linear row-major KxN storage; final physical block padded outside logical matrix",
+      "group_size": 256,
+      "scale_datatype": "FP16 super-block d plus embedded 4-bit group scales",
+      "scale_layout": "one d per block; one embedded scale per consecutive 32-value group",
+      "scheme": "GGML IQ3_XXS",
+      "specification": "c8e03ce8122b7af76f836d53efde6df1ce5ec437",
+      "weight_bits": 3,
+      "zero_point": 0,
+      "zero_point_policy": "not applicable; pinned grid and sign codebooks"
+    },
+    "requested": "metal-iq3-xxs",
+    "storage_datatype": "pinned GGML IQ3_XXS, complete 98-byte/256-value blocks (3.0625 encoded bits/value)",
+    "timing_scope": "synchronized wall; device time reported separately"
+  },
+  "device_samples_ms": [
+    36.86220833333209,
+    36.86574999301229,
+    36.862624998320825,
+    36.86312500212807,
+    36.864541660179384,
+    36.86270833713934,
+    36.86070833646227,
+    36.868249997496605,
+    36.86966667009983,
+    36.86441665922757,
+    36.91399999661371,
+    36.86091667623259,
+    36.865250003756955,
+    36.86274999927264,
+    36.86612499586772,
+    36.869958334136754,
+    36.86408333305735,
+    36.86570833087899,
+    36.86574999301229,
+    36.86562500661239,
+    36.86500000185333,
+    36.86425001069438,
+    36.8658749939641,
+    36.86474999994971,
+    36.86754166847095,
+    37.57299999415409,
+    36.86404165637214
+  ],
+  "device_statistics": {
+    "coefficient_of_variation": 0.0036934921886094562,
+    "count": 27,
+    "max_ms": 37.57299999415409,
+    "mean_ms": 36.89291203638142,
+    "median_ms": 36.86500000185333,
+    "min_ms": 36.86070833646227,
+    "p90_ms": 36.8697833357146,
+    "p95_ms": 36.900787497870624,
+    "p99_ms": 37.40165999479359,
+    "stddev_ms": 0.13626368242143055,
+    "trimmed_mean_ms": 36.86699666606728
+  },
+  "hardware": {
+    "architecture": "aarch64",
+    "chip_or_cpu": "Apple M2 Pro",
+    "execution_context": {
+      "low_power_mode": {
+        "reason": "parsed lowpowermode from the currently active public pmset settings",
+        "source": "pmset -g",
+        "status": "observed",
+        "value": false
+      },
+      "power_source": {
+        "reason": "parsed the current source from the public pmset command output",
+        "source": "pmset -g batt",
+        "status": "observed",
+        "value": "AC Power"
+      }
+    },
+    "memory_bytes": 34359738368,
+    "metal": {
+      "bf16": {
+        "native_matrix_arithmetic": {
+          "reason": "shader type acceptance does not demonstrate a native BF16 matrix instruction path",
+          "status": "unknown"
+        },
+        "shader_type": {
+          "evidence": "runtime-source-compilation",
+          "reason": "MSL 3.1 bfloat probe compilation failed: error: invalid value 'metal3.1' in '-std=metal3.1'\nnote: use 'ios-metal1.0' for 'Metal 1.0 (iOS)' standard\nnote: use 'ios-metal1.1' for 'Metal 1.1 (iOS)' standard\nnote: use 'ios-metal1.2' for 'Metal 1.2 (iOS)' standard\nnote: use 'ios-metal2.0' for 'Metal 2.0 (iOS)' standard\nnote: use 'ios-metal2.1' for 'Metal 2.1 (iOS)' standard\nnote: use 'ios-metal2.2' for 'Metal 2.2 (iOS)' standard\nnote: use 'ios-metal2.3' for 'Metal 2.3 (iOS)' standard\nnote: use 'ios-metal2.4' for 'Metal 2.4 (iOS)' standard\nnote: use 'macos-metal1.0' or 'osx-metal1.0' for 'Metal 1.0 (macOS)' standard\nnote: use 'macos-metal1.1' or 'osx-metal1.1' for 'Metal 1.1 (macOS)' standard\nnote: use 'macos-metal1.2' or 'osx-metal1.2' for 'Metal 1.2 (macOS)' standard\nnote: use 'macos-metal2.0' or 'osx-metal2.0' for 'Metal 2.0 (macOS)' standard\nnote: use 'macos-metal2.1' for 'Metal 2.1 (macOS)' standard\nnote: use 'macos-metal2.2' for 'Metal 2.2 (macOS)' standard\nnote: use 'macos-metal2.3' for 'Metal 2.3 (macOS)' standard\nnote: use 'macos-metal2.4' for 'Metal 2.4 (macOS)' standard\nnote: use 'metal3.0' for 'Metal 3.0' standard\n",
+          "status": "unsupported"
+        }
+      },
+      "has_unified_memory": true,
+      "is_headless": false,
+      "is_low_power": false,
+      "max_threadgroup_memory_bytes": 32768,
+      "max_threads_per_threadgroup": [
+        1024,
+        1024,
+        1024
+      ],
+      "name": "Apple M2 Pro",
+      "recommended_max_working_set_bytes": 22906503168,
+      "registry_id": 4294968050,
+      "supported_families": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "apple4",
+        "apple5",
+        "apple6",
+        "apple7",
+        "apple8",
+        "mac1",
+        "mac2",
+        "metal3"
+      ]
+    },
+    "operating_system": "Darwin 22.3.0"
+  },
+  "metadata": {
+    "schema_version": 8,
+    "tool_version": "0.1.5",
+    "unix_timestamp_seconds": 1786434229
+  },
+  "samples_ms": [
+    37.169958,
+    37.129833,
+    37.150417,
+    37.140459,
+    37.149875,
+    37.141291,
+    37.142959000000005,
+    37.174792,
+    37.20225,
+    37.146209,
+    37.194292,
+    37.146291999999995,
+    37.143125,
+    37.151165999999996,
+    37.147708,
+    37.150000000000006,
+    37.149333999999996,
+    37.146208,
+    37.160959,
+    37.152709,
+    37.145709,
+    37.143292,
+    37.142917,
+    37.146416,
+    37.137667,
+    37.821625,
+    37.143333
+  ],
+  "statistics": {
+    "coefficient_of_variation": 0.003494079982852037,
+    "count": 27,
+    "max_ms": 37.821625,
+    "mean_ms": 37.176696111111106,
+    "median_ms": 37.146416,
+    "min_ms": 37.129833,
+    "p90_ms": 37.182592,
+    "p95_ms": 37.199862599999996,
+    "p99_ms": 37.6605875,
+    "stddev_ms": 0.12989834971040648,
+    "trimmed_mean_ms": 37.15277347999999
+  },
+  "validation": {
+    "checked_elements": 64,
+    "max_absolute_error": 0.0,
+    "max_relative_error": 0.0,
+    "rmse": 0.0
+  },
+  "workload": {
+    "algorithmic_operation_semantics": "2*M*N*K equivalent floating operations for decode-compute; not native low-bit arithmetic",
+    "algorithmic_operations": 2147483648,
+    "k": 1024,
+    "kind": "decode-gemm",
+    "m": 1024,
+    "measured_duration_seconds": 1.0037707949999999,
+    "measured_runs": 27,
+    "median_giga_operations_per_second": 57.81132823150422,
+    "n": 1024,
+    "operation_rate_unit": "equivalent GFLOP/s",
+    "requested_max_runs": 5000,
+    "requested_min_duration_seconds": 1.0,
+    "requested_min_runs": 10,
+    "seed": 24301,
+    "stop_reason": "minimum-runs-and-duration-satisfied",
+    "warmup_runs": 3
+  }
+}
